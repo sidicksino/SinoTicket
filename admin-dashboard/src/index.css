@@ -46,6 +46,10 @@
 }
 
 @theme {
+  /* Tailwind can only sort breakpoints of the same unit, so these are in rem as well. */
+  --breakpoint-room: 68.75rem; /* 1100 px: two columns */
+  --breakpoint-desk: 75rem; /* 1200 px: the menu with words */
+
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.125rem;
   --text-sm: 0.875rem;
@@ -74,6 +78,8 @@
   --ok: #0b7a3b;
   --warn: #8a5600;
   --bad: #c4271b;
+  /* A ticket that lost its colour, on any ground. */
+  --ticket-pale: #d3d5db;
   color-scheme: light;
 }
 
@@ -93,6 +99,7 @@
   --ok: #5be092;
   --warn: #ffcb4a;
   --bad: #ff8b78;
+  --ticket-pale: #35313d;
   color-scheme: dark;
 }
 
@@ -155,6 +162,18 @@
   }
   table {
     font-variant-numeric: tabular-nums;
+  }
+  /* The little arrows take the room of a digit, and nobody sets a price with them. */
+  input[type="number"] {
+    appearance: textfield;
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button {
+      appearance: none;
+      margin: 0;
+    }
+  }
+  input[type="search"]::-webkit-search-decoration {
+    appearance: none;
   }
 }
 

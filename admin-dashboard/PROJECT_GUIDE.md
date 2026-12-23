@@ -11,29 +11,23 @@ It talks to the Convex backend in `/convex` (URL in `VITE_CONVEX_URL`). Operatio
 
 ## 2. Tech Stack
 
-*   **Framework**: React (Vite) for fast local development and HMR.
-*   **Routing**: `react-router-dom` for client-side navigation.
-*   **Styling**: TailwindCSS for utility-first styling to maintain a modern, premium look.
-*   **Data Fetching**: Convex client (`src/lib/api.ts`): `call(convex.query(api.x.y, args))` returns `{ success, ...data }` or `{ success: false, message }`.
-*   **Icons**: `lucide-react` for scalable, crisp iconography.
+React 19, Vite, Tailwind CSS 4, Clerk (sign-in), Convex (data), React Router and Lucide icons. The chart and the seat plan are drawn by hand, without a chart library.
+
+The look follows `docs/DESIGN.md`: one black ink on coloured paper, one paper per kind of event. Colours and breakpoints are in `src/index.css`. Use the named breakpoints (`room:`, `desk:`) instead of `px` ones: Tailwind cannot sort `px` and `rem` breakpoints together.
 
 ## 3. Directory Structure
 
-```text
-admin-dashboard/
-├── index.html           # Vite entry point
-├── package.json
-├── src/
-│   ├── main.tsx         # Providers: Theme, Clerk, ConvexProviderWithClerk
-│   ├── App.tsx          # Routing + admin gate (syncs the user, waits for the Admin role)
-│   ├── index.css        # Global styles & layout variables
-│   ├── components/      # Layout, auth visuals, UI primitives
-│   ├── pages/           # Dashboard, Events, Venues, Sections, Seats, Tickets, Users, Settings
-│   ├── i18n/            # English / French strings
-│   └── lib/
-│       ├── api.ts       # Convex client, `api` references, `call()` helper
-│       └── utils.ts
-└── ...
+```
+src/
+├── main.tsx        # Themes, languages and the public pages (no sign-in, no Convex)
+├── App.tsx         # Sign-in, the admin check and all other pages
+├── pages/          # One file per page; publicTexts.ts holds help, privacy and terms
+├── components/     # Frame, seat plan, chart, tickets; events/ has the event sheet and form
+├── components/ui/  # Buttons, fields, dialogs, tables, posters, prints
+├── lib/            # Live data, calls to Convex, dates and money
+├── brand/          # Printing photos in one ink, poster titles
+├── assets/         # Fonts, prints and 3D pictures, copied from the mobile app
+└── i18n/locales/   # Texts in French and English
 ```
 
 ## 4. Setup & Running Locally

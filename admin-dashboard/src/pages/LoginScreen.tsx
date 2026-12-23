@@ -26,9 +26,9 @@ export default function LoginScreen() {
       <header className="flex justify-end">
         <LanguageSwitch className="w-[116px]" />
       </header>
-      <main className="mx-auto grid w-full max-w-[1080px] flex-1 content-center items-center gap-x-20 gap-y-6 py-5 min-[900px]:grid-cols-[1fr_380px]">
-        <div className="flex flex-col gap-5 min-[900px]:gap-9">
-          <TurningTicket className="h-auto w-[132px] min-[900px]:w-full min-[900px]:max-w-[430px]" />
+      <main className="mx-auto grid w-full max-w-[1080px] flex-1 content-center items-center gap-x-20 gap-y-6 py-5 min-[56.25rem]:grid-cols-[1fr_380px]">
+        <div className="flex flex-col gap-5 min-[56.25rem]:gap-9">
+          <TurningTicket className="h-auto w-[132px] min-[56.25rem]:w-full min-[56.25rem]:max-w-[430px]" />
           <PosterTitle as="h1" maxLines={roomy ? 2 : 1} maxCap={roomy ? 92 : 46}>
             {t.auth.title}
           </PosterTitle>

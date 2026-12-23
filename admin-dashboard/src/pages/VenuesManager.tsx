@@ -1,363 +1,246 @@
-import {
-    Building2,
-    Edit,
-    Loader2,
-    MapPin,
-    Plus,
-    Trash2,
-    X,
-} from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Page } from "../components/AdminLayout";
+import { DateLeaf, Meter, PageHead } from "../components/ui/Bits";
+import { Button, IconButton } from "../components/ui/Button";
+import { Confirm, Dialog } from "../components/ui/Dialog";
+import { Input } from "../components/ui/Field";
+import { Failed, Nothing, Problem } from "../components/ui/States";
+import { BoneRows, Cards, Row, Table, Td, Th } from "../components/ui/Table";
+import { toast } from "../components/ui/Toaster";
+import { useTitle, useTranslation } from "../i18n";
 import { api, call, convex } from "../lib/api";
+import { isOver, type EventRow, type Venue } from "../lib/events";
+import { number } from "../lib/format";
+import { useWide } from "../lib/hooks";
+import { useEvents, useSections, useVenues } from "../lib/live";
+import { useMe } from "../lib/me";
+import { reason, useWhen } from "../lib/when";
 
-interface Venue {
-  _id: string;
-  name: string;
-  location: string;
-  capacity?: number;
-}
+type Rich = Venue & { sections: number; seats: number; coming: EventRow[]; mine: boolean };
 
-interface VenueFormData {
-  name: string;
-  location: string;
-  capacity: string;
-}
-
-const EMPTY_FORM: VenueFormData = { name: "", location: "", capacity: "" };
-
+/** Where things happen. A venue is ready once it has sections, and its sections have seats. */
 export default function VenuesManager() {
+  const { t } = useTranslation();
+  const v = t.venues;
+  useTitle(v.title);
+  const navigate = useNavigate();
+  const me = useMe();
+  const wide = useWide();
+  const venues = useVenues();
+  const sections = useSections();
+  const events = useEvents();
+  const [form, setForm] = useState<Rich | "new" | null>(null);
+  const [doomed, setDoomed] = useState<Rich | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
-  const [venues, setVenues] = useState<Venue[]>([]);
-  const [loading, setLoading] = useState(true);
+  const rows = useMemo<Rich[] | undefined>(
+    () =>
+      venues.data?.venues
+        .map((venue) => {
+          const own = (sections.data?.sections ?? []).filter((s) => s.venue_id?._id === venue._id);
+          return {
+            ...venue,
+            sections: own.length,
+            seats: own.reduce((n, s) => n + (s.seat_count ?? 0), 0),
+            coming: (events.data?.events ?? []).filter((e) => e.venue_id?._id === venue._id && !isOver(e)),
+            mine: venue.admin_id?._id === me._id,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [venues.data, sections.data, events.data, me._id],
+  );
+  const ready = !!sections.data && !!events.data;
 
-  // Modal state
-  const [showModal, setShowModal] = useState(false);
-  const [editingVenue, setEditingVenue] = useState<Venue | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [formData, setFormData] = useState<VenueFormData>(EMPTY_FORM);
-  const [error, setError] = useState("");
-
-  // Delete confirmation
-  const [deleteTarget, setDeleteTarget] = useState<Venue | null>(null);
-  const [deleting, setDeleting] = useState(false);
-
-  // ─── Fetch ───────────────────────────────────────
-  const fetchVenues = async () => {
-    try {
-      setLoading(true);
-      const data = await call(convex.query(api.venues.list, {}));
-      if (data.success) {
-        setVenues(data.venues);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+  const remove = async () => {
+    if (!doomed) return;
+    setBusy(true);
+    const done = await call(convex.mutation(api.venues.remove, { id: doomed._id }));
+    setBusy(false);
+    if (!done.success) return setProblem(reason(done.message, t));
+    setDoomed(null);
+    toast(v.deleted);
   };
-
-  useEffect(() => {
-    fetchVenues();
-  }, []);
-
-  // ─── Open modals ─────────────────────────────────
-  const openAdd = () => {
-    setEditingVenue(null);
-    setFormData(EMPTY_FORM);
-    setError("");
-    setShowModal(true);
+  const doom = (venue: Rich) => {
+    setProblem(null);
+    setDoomed(venue);
   };
+  const open = (venue: Rich) => navigate(`/sections?venue=${venue._id}`);
 
-  const openEdit = (venue: Venue) => {
-    setEditingVenue(venue);
-    setFormData({
-      name: venue.name,
-      location: venue.location,
-      capacity: String(venue.capacity || ""),
-    });
-    setError("");
-    setShowModal(true);
-  };
-
-  // ─── Save (create / update) ──────────────────────
-  const handleSave = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setSaving(true);
-    setError("");
-
-    try {
-      const fields = {
-        name: formData.name,
-        location: formData.location,
-        capacity: parseInt(formData.capacity, 10),
-      };
-
-      const data = await call(
-        editingVenue
-          ? convex.mutation(api.venues.update, { id: editingVenue._id, ...fields })
-          : convex.mutation(api.venues.add, fields),
-      );
-
-      if (data.success) {
-        setShowModal(false);
-        setFormData(EMPTY_FORM);
-        fetchVenues();
-      } else {
-        setError(data.message || "Validation error");
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // ─── Delete ──────────────────────────────────────
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      const data = await call(
-        convex.mutation(api.venues.remove, { id: deleteTarget._id }),
-      );
-      if (data.success) {
-        setDeleteTarget(null);
-        fetchVenues();
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  // ─── Render ──────────────────────────────────────
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-text">Venues</h2>
-          <p className="text-subtext mt-1">
-            Locations where your events take place.
-          </p>
+    <Page>
+      <PageHead title={v.title}>
+        <Button icon={Plus} onClick={() => setForm("new")}>
+          {v.create}
+        </Button>
+      </PageHead>
+
+      {venues.error || venues.silent ? (
+        <Failed live={venues} className="rounded-panel bg-panel" />
+      ) : !rows ? (
+        <BoneRows rows={4} />
+      ) : !rows.length ? (
+        <div className="rounded-panel bg-panel">
+          <Nothing title={v.none} text={v.noneText}>
+            <Button onClick={() => setForm("new")}>{v.create}</Button>
+          </Nothing>
         </div>
-        <button
-          onClick={openAdd}
-          className="flex items-center gap-2 bg-primary text-white px-5 py-2.5 rounded-2xl font-bold shadow-lg shadow-primary/20 hover:brightness-110 transition-all active:scale-[0.97]"
+      ) : wide ? (
+        <Table
+          label={v.title}
+          head={
+            <>
+              <Th>{v.venue}</Th>
+              <Th className="w-[220px]">{v.seats}</Th>
+              <Th className="max-lg:hidden">{v.next}</Th>
+              <Th>
+                <span className="sr-only">{t.common.actions}</span>
+              </Th>
+            </>
+          }
         >
-          <Plus size={20} />
-          <span>Add Venue</span>
-        </button>
-      </div>
-
-      {/* Content */}
-      {loading ? (
-        <div className="flex items-center justify-center py-20 text-primary">
-          <Loader2 className="animate-spin" size={40} />
-        </div>
-      ) : venues.length === 0 ? (
-        <div className="p-12 text-center bg-card border border-card-border rounded-3xl">
-          <Building2 size={48} className="mx-auto text-subtext/40 mb-4" />
-          <h3 className="text-xl font-bold text-text mb-2">No venues yet</h3>
-          <p className="text-subtext mb-6">
-            Create your first venue to start hosting events.
-          </p>
-          <button
-            onClick={openAdd}
-            className="px-6 py-2.5 bg-primary/10 text-primary font-bold rounded-xl hover:bg-primary/20 transition-colors"
-          >
-            Add Venue
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {venues.map((venue) => (
-            <div
-              key={venue._id}
-              className="bg-card rounded-3xl border border-card-border overflow-hidden shadow-sm group transition-all hover:border-primary/30"
-            >
-              {/* Visual header */}
-              <div className="h-36 bg-primary/5 relative overflow-hidden flex items-center justify-center">
-                <MapPin
-                  className="text-primary opacity-10 group-hover:opacity-20 transition-opacity"
-                  size={64}
-                />
-                <div className="absolute inset-0 bg-linear-to-b from-transparent to-card/80 pointer-events-none" />
-              </div>
-
-              <div className="p-6 -mt-6 relative">
-                <h3 className="font-bold text-lg text-text mb-1">
+          {rows.map((venue) => (
+            <Row key={venue._id} onOpen={() => open(venue)}>
+              <Td className="py-3.5">
+                <Link to={`/sections?venue=${venue._id}`} className="font-semibold hover:underline">
                   {venue.name}
-                </h3>
-                <p className="text-sm text-subtext mb-4 flex items-center gap-1.5">
-                  <MapPin size={14} className="shrink-0" /> {venue.location}
-                </p>
-
-                <div className="flex items-center justify-between pt-4 border-t border-card-border">
-                  <div className="text-xs font-bold text-subtext uppercase tracking-widest">
-                    Capacity:{" "}
-                    <span className="text-primary ml-1">
-                      {venue.capacity?.toLocaleString() || 0}
-                    </span>
-                  </div>
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => openEdit(venue)}
-                      className="p-2 text-subtext hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
-                      title="Edit"
-                    >
-                      <Edit size={16} />
-                    </button>
-                    <button
-                      onClick={() => setDeleteTarget(venue)}
-                      className="p-2 text-subtext hover:text-error hover:bg-error/10 rounded-lg transition-colors"
-                      title="Delete"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
+                </Link>
+                <p className="mt-0.5 text-sm text-soft">{venue.location}</p>
+                {!venue.mine && venue.admin_id && <p className="mt-0.5 text-sm text-soft">{t.sections.locked(venue.admin_id.name)}</p>}
+              </Td>
+              <Td>{ready && <Seats venue={venue} />}</Td>
+              <Td className="max-lg:hidden">{ready && <Next event={venue.coming[0]} />}</Td>
+              <Td right className="w-px whitespace-nowrap">
+                <IconButton icon={Pencil} label={`${t.common.edit}: ${venue.name}`} title={t.common.edit} onClick={() => setForm(venue)} className="inline-grid align-middle" />
+                <IconButton icon={Trash2} label={`${t.common.delete}: ${venue.name}`} title={t.common.delete} danger onClick={() => doom(venue)} className="inline-grid align-middle" />
+              </Td>
+            </Row>
           ))}
-        </div>
-      )}
-
-      {/* ─── Add / Edit Modal ─────────────────────── */}
-      {showModal && (
-        <div className="fixed inset-0 bg-overlay-dark z-50 flex items-center justify-center p-4">
-          <div className="bg-card rounded-3xl w-full max-w-md shadow-2xl border border-card-border overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="px-6 py-4 border-b border-card-border flex items-center justify-between">
-              <h3 className="text-xl font-bold text-text">
-                {editingVenue ? "Edit Venue" : "Add New Venue"}
-              </h3>
-              <button
-                onClick={() => setShowModal(false)}
-                className="p-2 text-subtext hover:bg-card-border/50 rounded-full transition-colors"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSave} className="p-6">
-              {error && (
-                <div className="mb-4 p-3 bg-error/10 text-error text-sm font-bold rounded-xl border border-error/20">
-                  {error}
-                </div>
-              )}
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-bold text-text mb-2">
-                    Venue Name
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={formData.name}
-                    onChange={(e) =>
-                      setFormData({ ...formData, name: e.target.value })
-                    }
-                    placeholder="e.g. Palais des Sports"
-                    className="w-full px-4 py-3 bg-input-bg border border-card-border rounded-xl text-text placeholder:text-subtext/50 focus:ring-2 focus:ring-primary/30 focus:border-primary/50 font-medium outline-none transition-all"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-text mb-2">
-                    Location / Address
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={formData.location}
-                    onChange={(e) =>
-                      setFormData({ ...formData, location: e.target.value })
-                    }
-                    placeholder="e.g. N'Djamena, Tchad"
-                    className="w-full px-4 py-3 bg-input-bg border border-card-border rounded-xl text-text placeholder:text-subtext/50 focus:ring-2 focus:ring-primary/30 focus:border-primary/50 font-medium outline-none transition-all"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-text mb-2">
-                    Maximum Capacity
-                  </label>
-                  <input
-                    required
-                    type="number"
-                    min="1"
-                    value={formData.capacity}
-                    onChange={(e) =>
-                      setFormData({ ...formData, capacity: e.target.value })
-                    }
-                    placeholder="e.g. 5000"
-                    className="w-full px-4 py-3 bg-input-bg border border-card-border rounded-xl text-text placeholder:text-subtext/50 focus:ring-2 focus:ring-primary/30 focus:border-primary/50 font-medium outline-none transition-all"
-                  />
-                </div>
+        </Table>
+      ) : (
+        <Cards label={v.title}>
+          {rows.map((venue) => (
+            <li key={venue._id} className="px-4 py-4">
+              <Link to={`/sections?venue=${venue._id}`} className="flex items-center gap-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{venue.name}</span>
+                  <span className="mt-0.5 block text-sm text-soft">{venue.location}</span>
+                </span>
+                <ChevronRight size={19} strokeWidth={2.3} aria-hidden className="shrink-0 text-faint" />
+              </Link>
+              {ready && <Seats venue={venue} className="mt-3" />}
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <span className="min-w-0 truncate text-sm text-soft">{!venue.mine && venue.admin_id ? t.sections.locked(venue.admin_id.name) : ready ? <NextLine event={venue.coming[0]} /> : null}</span>
+                <span className="flex shrink-0">
+                  <IconButton icon={Pencil} label={`${t.common.edit}: ${venue.name}`} onClick={() => setForm(venue)} />
+                  <IconButton icon={Trash2} label={`${t.common.delete}: ${venue.name}`} danger onClick={() => doom(venue)} />
+                </span>
               </div>
-
-              <div className="mt-8 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="flex-1 py-3 px-4 bg-card-border/30 text-subtext font-bold rounded-xl hover:bg-card-border/50 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="flex-1 py-3 px-4 bg-primary text-white font-bold rounded-xl hover:brightness-110 disabled:opacity-70 flex justify-center items-center gap-2 transition-all"
-                >
-                  {saving ? (
-                    <Loader2 className="animate-spin" size={20} />
-                  ) : editingVenue ? (
-                    "Update Venue"
-                  ) : (
-                    "Save Venue"
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </li>
+          ))}
+        </Cards>
       )}
 
-      {/* ─── Delete Confirmation Modal ────────────── */}
-      {deleteTarget && (
-        <div className="fixed inset-0 bg-overlay-dark z-50 flex items-center justify-center p-4">
-          <div className="bg-card rounded-3xl w-full max-w-sm shadow-2xl border border-card-border p-8 text-center animate-in zoom-in-95 duration-200">
-            <div className="w-14 h-14 bg-error/10 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <Trash2 size={28} className="text-error" />
-            </div>
-            <h3 className="text-xl font-bold text-text mb-2">Delete Venue?</h3>
-            <p className="text-subtext text-sm mb-6">
-              Are you sure you want to delete{" "}
-              <span className="font-bold text-text">{deleteTarget.name}</span>?
-              This action cannot be undone.
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setDeleteTarget(null)}
-                className="flex-1 py-3 bg-card-border/30 text-subtext font-bold rounded-xl hover:bg-card-border/50 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={deleting}
-                className="flex-1 py-3 bg-error text-white font-bold rounded-xl hover:brightness-110 disabled:opacity-70 flex justify-center items-center gap-2 transition-all"
-              >
-                {deleting ? (
-                  <Loader2 className="animate-spin" size={20} />
-                ) : (
-                  "Delete"
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
+      {form && <VenueForm venue={form === "new" ? undefined : form} onClose={() => setForm(null)} />}
+      {doomed && (
+        <Confirm title={v.deleteTitle} action={v.deleteAction} busy={busy} problem={problem} onConfirm={remove} onClose={() => !busy && setDoomed(null)}>
+          <p>{v.deleteText(doomed.name)}</p>
+          {doomed.coming.length > 0 && <p className="font-semibold">{v.deleteEvents(doomed.coming.length)}</p>}
+          {doomed.sections > 0 && <p className="font-semibold">{v.deleteSections(doomed.sections)}</p>}
+        </Confirm>
       )}
+    </Page>
+  );
+}
+
+function Seats({ venue, className }: { venue: Rich; className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className={className}>
+      <div className="figures mb-1.5 flex justify-between gap-3 text-sm">
+        <span className="font-semibold">{t.venues.ofCapacity(number(venue.seats), number(venue.capacity))}</span>
+        <span className="text-soft">{t.venues.sectionsOf(venue.sections)}</span>
+      </div>
+      <Meter part={venue.seats} whole={venue.capacity} />
     </div>
+  );
+}
+
+function Next({ event }: { event?: EventRow }) {
+  const { t } = useTranslation();
+  const when = useWhen();
+  if (!event) return <span className="text-sm text-soft">{t.venues.noNext}</span>;
+  return (
+    <Link to={`/events/${event._id}`} className="group flex items-center gap-3">
+      <DateLeaf date={event.date} category={event.category} size={42} />
+      <span className="min-w-0">
+        <span className="line-clamp-1 font-medium group-hover:underline">{event.title}</span>
+        <span className="text-sm text-soft">{when(event)}</span>
+      </span>
+    </Link>
+  );
+}
+
+function NextLine({ event }: { event?: EventRow }) {
+  const { t } = useTranslation();
+  const when = useWhen();
+  return <>{event ? `${when(event)}: ${event.title}` : t.venues.noNext}</>;
+}
+
+function VenueForm({ venue, onClose }: { venue?: Venue; onClose: () => void }) {
+  const { t } = useTranslation();
+  const v = t.venues;
+  const [name, setName] = useState(venue?.name ?? "");
+  const [location, setLocation] = useState(venue?.location ?? "");
+  const [capacity, setCapacity] = useState(venue ? String(venue.capacity) : "");
+  const [wrong, setWrong] = useState<{ name?: string; location?: string; capacity?: string }>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    const seats = Number(capacity);
+    const found = {
+      ...(name.trim().length < 2 ? { name: v.error.name } : {}),
+      ...(location.trim().length < 5 ? { location: v.error.location } : {}),
+      ...(!Number.isInteger(seats) || seats < 1 ? { capacity: v.error.capacity } : {}),
+    };
+    setWrong(found);
+    if (Object.keys(found).length) return;
+    setBusy(true);
+    setProblem(null);
+    const data = { name: name.trim(), location: location.trim(), capacity: seats };
+    const done = await call(venue ? convex.mutation(api.venues.update, { id: venue._id, ...data }) : convex.mutation(api.venues.add, data));
+    setBusy(false);
+    if (!done.success) return setProblem(reason(done.message, t));
+    toast(venue ? v.saved : v.created);
+    onClose();
+  };
+
+  return (
+    <Dialog
+      firm
+      title={venue ? v.editTitle : v.create}
+      onClose={() => !busy && onClose()}
+      onSubmit={save}
+      foot={
+        <>
+          <Button kind="quiet" onClick={onClose} disabled={busy}>
+            {t.common.cancel}
+          </Button>
+          <Button type="submit" busy={busy}>
+            {t.common.save}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <Input label={v.name} value={name} onChange={(e) => (setName(e.target.value), setWrong({ ...wrong, name: undefined }))} error={wrong.name} autoFocus />
+        <Input label={v.location} hint={v.locationHint} value={location} onChange={(e) => (setLocation(e.target.value), setWrong({ ...wrong, location: undefined }))} error={wrong.location} />
+        <Input label={v.capacity} type="number" min={1} inputMode="numeric" suffix={v.capacityUnit} value={capacity} onChange={(e) => (setCapacity(e.target.value), setWrong({ ...wrong, capacity: undefined }))} error={wrong.capacity} className="[&_input]:pr-20" />
+        <Problem>{problem}</Problem>
+      </div>
+    </Dialog>
   );
 }

@@ -136,19 +136,28 @@ def centred(im, size, width):
     return out
 
 
+def light_of(im):
+    return np.asarray(im).astype(float)[..., :3] @ [0.30, 0.55, 0.15]
+
+
+def words_of(im):
+    """Where the words are, from 0 to 1. Nothing else on the ticket is nearly black."""
+    return np.clip((60 - light_of(im)) / 40, 0, 1)
+
+
 def icons():
     save_icon = lambda im, n: im.save(os.path.join(ICONS, n), optimize=True)
-    art = centred(load("icon-light"), 1024, 0.80)
+    art = centred(load("icon"), 1024, 0.88)
     save_icon(on(AZUR, art, 0.42).convert("RGB"), "ios-light.png")
     save_icon(art, "ios-dark.png")
-    a = np.asarray(art).astype(float)
-    grey = np.clip((a[..., :3] @ [0.30, 0.55, 0.15] - 70) / 150, 0, 1) * 215 + 40
-    save_icon(Image.fromarray(np.dstack([grey, grey, grey, a[..., 3]]).astype("uint8")), "ios-tinted.png")
-    front = centred(load("icon-light"), 1024, 0.56)       # Android cuts the picture to a circle or a rounded square
+    grey = (np.clip((light_of(art) - 70) / 120, 0, 1) * 215 + 40) * (1 - words_of(art))
+    tinted = Image.fromarray(np.dstack([grey, grey, grey, np.asarray(art)[..., 3]]).astype("uint8"))
+    save_icon(on("#000000", tinted).convert("RGB"), "ios-tinted.png")      # Expo would fill what is see-through with white
+    front = centred(load("icon"), 1024, 0.59)             # Android cuts the picture to a circle or a rounded square
     save_icon(front, "adaptive-icon.png")
-    f = np.asarray(front).astype(float)
-    light = np.clip((f[..., :3] @ [0.30, 0.55, 0.15] - 110) / 70, 0, 1)
-    mono = np.dstack([np.full(light.shape, 255.0)] * 3 + [f[..., 3] * (0.5 + 0.5 * light)])
+    light = np.clip((light_of(front) - 110) / 70, 0, 1)
+    # This one has a single colour, so the words are cut out of the ticket.
+    mono = np.dstack([np.full(light.shape, 255.0)] * 3 + [np.asarray(front)[..., 3] * (0.5 + 0.5 * light) * (1 - words_of(front))])
     save_icon(Image.fromarray(mono.astype("uint8")), "adaptive-mono.png")
     save_icon(centred(load("splash"), 1024, SPLASH_ART), "splash.png")
 

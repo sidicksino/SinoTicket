@@ -82,7 +82,7 @@ The rules, and how to extend them, are in **[docs/DESIGN.md](docs/DESIGN.md)**.
 | 3D pictures | [Blender](https://www.blender.org), scripted in Python |
 | Backend | [Convex](https://convex.dev): database, server functions, scheduled jobs, file storage |
 | Authentication | [Clerk](https://clerk.com): email and Google sign-in, with roles for admins |
-| Admin dashboard | React + Vite, Tailwind CSS, Recharts |
+| Admin dashboard | React + Vite, Tailwind CSS |
 | Notifications | Expo push notifications |
 | Languages | i18next (English, French) |
 
@@ -191,7 +191,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173.
+Then open http://localhost:5173. The help, privacy and terms pages (`/help-center`, `/privacy-policy`, `/terms-of-service`) open without an account, on a phone too; everything else needs an admin.
 
 ### Making someone an admin
 

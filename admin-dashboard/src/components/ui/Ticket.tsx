@@ -28,8 +28,8 @@ export function Ticket({ paper, height, stub, children, foot, pale, corner = 16,
     <div ref={ref} className={cn("relative", className)} style={{ height }}>
       {width > 0 && (
         <svg aria-hidden width={width} height={height} className="absolute inset-0 overflow-visible">
-          <path d={ticketPath({ ...shape, part: "main" })} fill={pale ? "var(--hollow)" : papers[paper]} />
-          <path d={ticketPath({ ...shape, part: "stub" })} fill={pale ? "var(--hollow)" : papers[stubOf(paper)]} />
+          <path d={ticketPath({ ...shape, part: "main" })} fill={pale ? "var(--ticket-pale)" : papers[paper]} />
+          <path d={ticketPath({ ...shape, part: "stub" })} fill={pale ? "var(--ticket-pale)" : papers[stubOf(paper)]} />
         </svg>
       )}
       {pale ? (

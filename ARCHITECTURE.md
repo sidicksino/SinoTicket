@@ -46,7 +46,7 @@ The system is split into two codebases inside a single monorepo:
 |---|---|---|
 | Mobile App | `/` (root) | Expo / React Native |
 | Backend | `/convex` | Convex (database, functions, file storage, scheduling) |
-| Admin Dashboard | `/admin-dashboard` | (Separate app) |
+| Admin Dashboard | `/admin-dashboard` | (Separate app, same look as the mobile app; its help, privacy and terms pages are public) |
 
 ### System Architecture
 

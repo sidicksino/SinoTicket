@@ -190,14 +190,13 @@ def printer():
 
 
 def icon():
-    """App icon, Android foreground and splash picture. No words: they would not be readable that small."""
-    for name, back, scale, words in (("icon-light", "azur", 1.0, ()), ("icon-dark", None, 1.0, ()), ("icon-front", "none", 0.68, ()),
-                                     ("splash", "none", 0.98, ("SINO", "TICKET"))):
-        s = start(1024, samples=192)
-        root = T.pair(words=words)
+    """App icon and splash picture: the ticket of the welcome page. The icon is seen small, so its letters are taller."""
+    for name, tall in (("icon", 2.72), ("splash", 2.3)):
+        start(1024, samples=192)
+        root = T.pair(words=("SINO", "TICKET"), tall=tall)
         studio()
-        camera((0.02, -19, 0.05), (0.02, 0, 0.05), lens=88 * scale)
-        T.pose(root, yaw=0 if words else -20, pitch=-3 if words else -9)
+        camera((0.02, -19, 0.05), (0.02, 0, 0.05), lens=88 * 0.98)
+        T.pose(root, yaw=0, pitch=-3)
         save(name)
 
 

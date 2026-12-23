@@ -23,7 +23,10 @@ export function PublicPage({ name }: { name: PublicPageName }) {
   const text = publicTexts[locale][name];
   const roomy = useMedia("(min-width: 700px)");
   useTitle(text.title);
-  useEffect(() => window.scrollTo(0, 0), [name]);
+  useEffect(() => {
+    // In braces: newer browsers return a promise here, which React would take for a clean-up function.
+    window.scrollTo(0, 0);
+  }, [name]);
 
   return (
     <div className="flex min-h-dvh flex-col">

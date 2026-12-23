@@ -40,6 +40,10 @@ function build(locale: Locale) {
   const short = (date: Moment, options: Intl.DateTimeFormatOptions) => upperFirst(format(locale, date, options)).replace(".", "");
   const day = (date: Moment) => format(locale, date, { day: "numeric" });
   const month = (date: Moment) => short(date, { month: "short" });
+  const chartMonth = (name: string, style: "short" | "long" = "short") => {
+    const at = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].indexOf(name);
+    return at < 0 ? name : upperFirst(format(locale, Date.UTC(2026, at, 15), { month: style }));
+  };
   return {
     day,
     month,
@@ -51,9 +55,11 @@ function build(locale: Locale) {
     date: (date: Moment) => format(locale, date, { day: "numeric", month: "short", year: "numeric" }),
     time: (date: Moment) => format(locale, date, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
     /** A month of the sales chart, which the server names in English: "Dec". */
-    chartMonth: (name: string, style: "short" | "long" = "short") => {
-      const at = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].indexOf(name);
-      return at < 0 ? name : upperFirst(format(locale, Date.UTC(2026, at, 15), { month: style }));
+    chartMonth,
+    /** The same in the middle of a sentence: "in December", "en décembre". */
+    inMonth: (name: string) => {
+      const long = chartMonth(name, "long");
+      return locale === "fr" ? long.toLowerCase() : long;
     },
     percent: (value: number) => (locale === "fr" ? `${Math.round(value)}\u00a0%` : `${Math.round(value)}%`),
     /** 1.2 M, for an axis. */

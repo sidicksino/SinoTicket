@@ -120,6 +120,16 @@ blender -b -P design/3d/render.py -- renders all    # Blender 5; "seats" or "her
 python design/3d/pack.py renders                    # needs Pillow and numpy
 ```
 
+**Change the app icon.** It is the ticket of the welcome page, with taller letters so that the name can be read on a home screen.
+
+```bash
+blender -b -P design/3d/render.py -- renders icon
+python design/3d/pack.py renders icons
+npx expo prebuild --no-clean -p ios                 # an ios folder that is already there keeps the old icon
+```
+
+Phones show it after the next build of the app, not after a reload.
+
 **Add a kind of event.** It needs a paper (`theme/tokens.ts`), an object (`design/3d/objects.py`), a stand-in photograph (`design/prints.py`), its name in both languages, and its place in `KINDS` (`lib/events.ts`).
 
 ## Licences

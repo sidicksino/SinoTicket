@@ -1,7 +1,8 @@
 import { useConvexConnectionState, useQueries } from "convex/react";
-import type { FunctionReference } from "convex/server";
+import { getFunctionName, makeFunctionReference, type FunctionReference } from "convex/server";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { errorMessage } from "./api";
+import { api, errorMessage } from "./api";
+import type { EventRow, Section, Venue } from "./events";
 
 export type Live<T> = {
   data: T | undefined;
@@ -18,8 +19,10 @@ const PATIENCE = 9000;
 
 /** A live query. Unlike useQuery it never throws, and it keeps the last answer on screen while the next one loads. */
 export function useLive<T = any>(ref: FunctionReference<"query">, args: Record<string, unknown> | "skip"): Live<T> {
+  // api.events.list is a new object every time it is read; its name is not.
+  const name = getFunctionName(ref);
   const key = args === "skip" ? "skip" : JSON.stringify(args);
-  const queries = useMemo(() => (key === "skip" ? {} : { q: { query: ref, args: JSON.parse(key) } }), [ref, key]);
+  const queries = useMemo(() => (key === "skip" ? {} : { q: { query: makeFunctionReference<"query">(name), args: JSON.parse(key) } }), [name, key]);
   const result = (useQueries(queries as any) as Record<string, unknown>).q;
   const failed = result instanceof Error;
   const fresh = failed ? undefined : (result as T | undefined);
@@ -55,3 +58,7 @@ export function useOffline() {
   const { isWebSocketConnected } = useConvexConnectionState();
   return useLate(!isWebSocketConnected, 3500);
 }
+
+export const useEvents = () => useLive<{ events: EventRow[] }>(api.events.list, { all: true, limit: 500 });
+export const useVenues = () => useLive<{ venues: Venue[] }>(api.venues.list, {});
+export const useSections = () => useLive<{ sections: Section[] }>(api.sections.list, {});

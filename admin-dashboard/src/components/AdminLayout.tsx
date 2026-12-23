@@ -39,7 +39,7 @@ function SideLink({ to, icon: Icon, name }: Place) {
       end={to === "/"}
       className={({ isActive }) =>
         cn(
-          "press flex flex-col items-center justify-center gap-1 rounded-control py-2 text-[12px] font-semibold min-[1200px]:h-11 min-[1200px]:flex-row min-[1200px]:justify-start min-[1200px]:gap-3 min-[1200px]:px-3.5 min-[1200px]:py-0 min-[1200px]:text-base",
+          "press flex flex-col items-center justify-center gap-1 rounded-control py-2 text-[12px] font-semibold desk:h-11 desk:flex-row desk:justify-start desk:gap-3 desk:px-3.5 desk:py-0 desk:text-base",
           isActive ? "bg-solid text-on-solid" : "hover:bg-hollow",
         )
       }
@@ -57,8 +57,8 @@ function Side() {
   const { t } = useTranslation();
   const { isDark, setTheme } = useTheme();
   return (
-    <OnPaper paper="azur" className="fixed inset-y-0 left-0 z-20 hidden w-24 flex-col overflow-y-auto px-2 py-4 md:flex min-[1200px]:w-[232px] min-[1200px]:px-4 min-[1200px]:py-6">
-      <img src={heroFacing} alt="SinoTicket" width={609} height={480} className="mx-auto mb-4 h-auto w-[72px] min-[1200px]:mb-6 min-[1200px]:w-[148px]" />
+    <OnPaper paper="azur" className="fixed inset-y-0 left-0 z-20 hidden w-24 flex-col overflow-y-auto px-2 py-4 md:flex desk:w-[232px] desk:px-4 desk:py-6">
+      <img src={heroFacing} alt="SinoTicket" width={609} height={480} className="mx-auto mb-4 h-auto w-[72px] desk:mb-6 desk:w-[148px]" />
       <nav aria-label={t.nav.main} className="flex flex-1 flex-col gap-1">
         {work.map((place) => (
           <SideLink key={place.to} {...place} />
@@ -70,8 +70,8 @@ function Side() {
         <div className="flex-1" />
         <SideLink {...settings} />
       </nav>
-      <div className="mt-2 flex flex-col items-center gap-1 min-[1200px]:flex-row min-[1200px]:gap-1 min-[1200px]:pl-2">
-        <NavLink to="/settings" title={me.email} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control max-[1199px]:hidden">
+      <div className="mt-2 flex flex-col items-center gap-1 desk:flex-row desk:gap-1 desk:pl-2">
+        <NavLink to="/settings" title={me.email} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control max-desk:hidden">
           <Avatar name={me.name} src={user?.hasImage ? user.imageUrl : null} size={34} />
           <span className="truncate text-sm font-semibold">{user?.firstName || me.name}</span>
         </NavLink>
@@ -132,7 +132,7 @@ export default function AdminLayout() {
   const offline = useOffline();
   const { pathname } = useLocation();
   return (
-    <div className="min-h-dvh pb-28 md:pb-0 md:pl-24 min-[1200px]:pl-[232px]">
+    <div className="min-h-dvh pb-28 md:pb-0 md:pl-24 desk:pl-[232px]">
       <a href="#page" className="sr-only z-50 rounded-control bg-solid px-4 py-3 font-semibold text-on-solid focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
         {t.common.skip}
       </a>

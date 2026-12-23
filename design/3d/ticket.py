@@ -64,8 +64,11 @@ def teeth(top, bottom, n=17, depth=0.055):
     return pts + [(SPLIT, bottom)]
 
 
-def ticket(main, stub, name="ticket", words=(), torn=False):
-    """The front faces +Z. The pivot has two children, `-main` and `-stub`, so the stub can be torn off."""
+def ticket(main, stub, name="ticket", words=(), torn=False, tall=2.3):
+    """
+    The front faces +Z. The pivot has two children, `-main` and `-stub`, so the stub can be torn off.
+    `tall` is the height of all the words together.
+    """
     pivot, body, tail = empty(name), empty(name + "-main"), empty(name + "-stub")
     parent(body, pivot)
     parent(tail, pivot)
@@ -81,18 +84,18 @@ def ticket(main, stub, name="ticket", words=(), torn=False):
     ink = printed(name + "-ink")
     x0, x1 = -W / 2 + 0.98, SPLIT - 0.58
     if words:
-        room, gap = 2.3, 0.2
-        each = (room - gap * (len(words) - 1)) / len(words)
+        gap = 0.2
+        each = (tall - gap * (len(words) - 1)) / len(words)
         for i, line in enumerate(words):
             t = poster(line, x1 - x0, each, 0.006)
-            t.location = ((x0 + x1) / 2, room / 2 - each / 2 - i * (each + gap), THICK / 2 + 0.004)
+            t.location = ((x0 + x1) / 2, tall / 2 - each / 2 - i * (each + gap), THICK / 2 + 0.004)
             parent(dress(t, ink), body)
     return pivot
 
 
-def pair(front=("soleil", "tomate"), back=("tomate", "soleil"), words=(), torn=False):
+def pair(front=("soleil", "tomate"), back=("tomate", "soleil"), words=(), torn=False, tall=2.3):
     root = empty("root")
-    f = ticket(PAPER[front[0]], PAPER[front[1]], "front", words, torn)
+    f = ticket(PAPER[front[0]], PAPER[front[1]], "front", words, torn, tall)
     b = ticket(PAPER[back[0]], PAPER[back[1]], "back")
     b.location = (-0.5, 0.42, -0.62)
     b.rotation_euler = (0, 0, math.radians(17))

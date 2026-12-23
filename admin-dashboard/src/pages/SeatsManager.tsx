@@ -1,472 +1,359 @@
-import {
-    Armchair,
-    ChevronLeft,
-    ChevronRight,
-    Loader2,
-    MapPin,
-    Play,
-    ShieldAlert,
-    Trash2,
-} from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { Armchair, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ratio, seatPicture } from "../brand/pictures";
+import { paperOf, type Paper } from "../brand/tokens";
+import { Page } from "../components/AdminLayout";
+import { SeatPlan, Stage, type Seat, type SeatState } from "../components/SeatPlan";
+import { PageHead } from "../components/ui/Bits";
+import { Button, buttonLook } from "../components/ui/Button";
+import { Confirm, Dialog } from "../components/ui/Dialog";
+import { Input, Select } from "../components/ui/Field";
+import { Holes } from "../components/ui/Holes";
+import { PosterText } from "../components/ui/Poster";
+import { Segments } from "../components/ui/Segments";
+import { Failed, Nothing, Problem } from "../components/ui/States";
+import { toast } from "../components/ui/Toaster";
+import { useTitle, useTranslation } from "../i18n";
 import { api, call, convex } from "../lib/api";
+import { isOver, type EventRow, type Section } from "../lib/events";
+import { number } from "../lib/format";
+import { useWidth } from "../lib/hooks";
+import { useEvents, useLive, useSections, useVenues } from "../lib/live";
+import { useMe } from "../lib/me";
+import { reason } from "../lib/when";
 
-interface Venue {
-  _id: string;
-  name: string;
-}
+type Stored = "available" | "reserved" | "booked";
+const look: Record<Stored, SeatState> = { available: "free", reserved: "held", booked: "taken" };
+type Answer = { total: number; seats: { _id: string; number: number; status: Stored }[] };
 
-interface Section {
-  _id: string;
-  name: string;
-  venue_id: Venue;
-}
+/** How many seats are on screen at once. Larger sections come in groups. */
+const GROUP = 400;
+const MOST = 5000;
 
-interface Seat {
-  _id: string;
-  section_id: string;
-  number: number;
-  status: "available" | "reserved" | "booked";
-}
-
+/** The seats of one section, drawn the way buyers see them. */
 export default function SeatsManager() {
+  const { t } = useTranslation();
+  const s = t.seats;
+  useTitle(s.title);
+  const me = useMe();
+  const [params, setParams] = useSearchParams();
+  const venues = useVenues();
+  const sections = useSections();
+  const events = useEvents();
 
-  const [sections, setSections] = useState<Section[]>([]);
-  const [venues, setVenues] = useState<Venue[]>([]);
+  const all = sections.data?.sections ?? [];
+  const section = all.find((x) => x._id === params.get("section"));
+  const venueId = section?.venue_id?._id ?? params.get("venue") ?? "";
+  const venue = venues.data?.venues.find((v) => v._id === venueId);
+  const mine = !!venue && venue.admin_id?._id === me._id;
+  const here = all.filter((x) => !venueId || x.venue_id?._id === venueId);
+  // Only events that sell this section have anything to show for it.
+  const selling = (events.data?.events ?? []).filter((e) => !isOver(e) && section && e.ticket_categories.some((k) => k.section_id === section._id));
+  const event = selling.find((e) => e._id === params.get("event"));
+  const [dialog, setDialog] = useState<"add" | "clear" | null>(null);
 
-  const [seats, setSeats] = useState<Seat[]>([]);
-  const [totalSeats, setTotalSeats] = useState(0);
-  const [page, setPage] = useState(1);
-  const limit = 100;
-
-  const [loading, setLoading] = useState(true);
-  const [loadingSeats, setLoadingSeats] = useState(false);
-
-  // Filters
-  const [filterVenueId, setFilterVenueId] = useState<string>("All");
-  const [filterSectionId, setFilterSectionId] = useState<string>("All");
-
-  // Generator State
-  const [generatorOpen, setGeneratorOpen] = useState(false);
-  const [generating, setGenerating] = useState(false);
-  const [genCount, setGenCount] = useState<string>("100");
-  const [genStart, setGenStart] = useState<string>("1");
-  const [genError, setGenError] = useState("");
-
-  // Wipe Section State
-  const [wipeConfirmOpen, setWipeConfirmOpen] = useState(false);
-  const [wiping, setWiping] = useState(false);
-
-  // Fetch Meta (Venues & Sections)
-  const fetchMeta = async () => {
-    try {
-      setLoading(true);
-      const [stData, vnData] = await Promise.all([
-        call(convex.query(api.sections.list, {})),
-        call(convex.query(api.venues.list, {})),
-      ]);
-
-      if (stData.success) setSections(stData.sections);
-      if (vnData.success) setVenues(vnData.venues);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchMeta();
-  }, []);
-
-  // Fetch Seats
-  const fetchSeats = async () => {
-    if (filterSectionId === "All") {
-      setSeats([]);
-      setTotalSeats(0);
-      return;
-    }
-
-    try {
-      setLoadingSeats(true);
-      const data = await call(
-        convex.query(api.seats.list, { section_id: filterSectionId, page, limit }),
-      );
-      if (data.success) {
-        setSeats(data.seats);
-        setTotalSeats(data.total);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoadingSeats(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchSeats();
-  }, [filterSectionId, page]);
-
-  // Handle Generators
-  const handleGenerate = async (e: FormEvent) => {
-    e.preventDefault();
-    if (filterSectionId === "All") {
-      setGenError("Please select a specific section to generate seats.");
-      return;
-    }
-    setGenerating(true);
-    setGenError("");
-
-    try {
-      const data = await call(
-        convex.action(api.seats.generate, {
-          section_id: filterSectionId,
-          start_number: parseInt(genStart, 10),
-          count: parseInt(genCount, 10),
-        }),
-      );
-      if (data.success) {
-        setGeneratorOpen(false);
-        setPage(1);
-        fetchSeats();
-      } else {
-        setGenError(data.message || "Error generating seats");
-      }
-    } catch (err) {
-      console.error(err);
-      setGenError("Network error");
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  // Handle wiping
-  const handleWipe = async () => {
-    if (filterSectionId === "All") return;
-    setWiping(true);
-    try {
-      const data = await call(
-        convex.action(api.seats.clearSection, { section_id: filterSectionId }),
-      );
-      if (data.success) {
-        setWipeConfirmOpen(false);
-        setPage(1);
-        fetchSeats();
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setWiping(false);
-    }
-  };
-
-  // Change seat status quickly
-  const toggleSeatStatus = async (seat: Seat) => {
-    const nextStatus =
-      seat.status === "available"
-        ? "reserved"
-        : seat.status === "reserved"
-          ? "booked"
-          : "available";
-    try {
-      await convex.mutation(api.seats.update, { id: seat._id, status: nextStatus });
-      // Optimistic UI update
-      setSeats(
-        seats.map((s) =>
-          s._id === seat._id ? { ...s, status: nextStatus } : s,
-        ),
-      );
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const validSections =
-    filterVenueId === "All"
-      ? sections
-      : sections.filter((s) => s.venue_id?._id === filterVenueId);
+  const go = (next: { venue?: string; section?: string; event?: string }) => setParams(Object.fromEntries(Object.entries(next).filter(([, value]) => value)) as Record<string, string>, { replace: true });
+  const failed = [venues, sections].find((live) => live.error || live.silent);
+  const ready = !!venues.data && !!sections.data;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col p-8 bg-card border border-card-border rounded-3xl">
-        <h2 className="text-3xl font-bold tracking-tight text-text mb-2">
-          Seats Management
-        </h2>
-        <p className="text-subtext mb-6">
-          Bulk generate and monitor seating capacities per section.
-        </p>
+    <Page>
+      <PageHead title={s.title}>
+        {section && mine && (
+          <>
+            <Button kind="danger" icon={Trash2} onClick={() => setDialog("clear")} disabled={section.seat_count === 0}>
+              {s.clear}
+            </Button>
+            <Button icon={Plus} onClick={() => setDialog("add")}>
+              {s.add}
+            </Button>
+          </>
+        )}
+      </PageHead>
 
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-3">
-            <MapPin size={18} className="text-subtext" />
-            <select
-              value={filterVenueId}
-              onChange={(e) => {
-                setFilterVenueId(e.target.value);
-                setFilterSectionId("All");
-              }}
-              className="bg-background border border-card-border rounded-xl px-4 py-2 text-text focus:outline-none focus:border-primary"
-            >
-              <option value="All">All Venues</option>
-              {venues.map((v) => (
+      {failed ? (
+        <Failed live={failed} className="rounded-panel bg-panel" />
+      ) : (
+        <>
+          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+            <Select label={s.venue} value={venueId} onChange={(e) => go({ venue: e.target.value })} disabled={!ready}>
+              <option value="">{s.allVenues}</option>
+              {(venues.data?.venues ?? []).map((v) => (
                 <option key={v._id} value={v._id}>
                   {v.name}
                 </option>
               ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-3 border-l border-card-border pl-4">
-            <select
-              value={filterSectionId}
-              onChange={(e) => {
-                setFilterSectionId(e.target.value);
-                setPage(1);
-              }}
-              className="bg-background border border-card-border rounded-xl px-4 py-2 text-text focus:outline-none focus:border-primary font-bold"
-            >
-              <option value="All">-- Select a Section --</option>
-              {validSections.map((s) => (
-                <option key={s._id} value={s._id}>
-                  {s.name} ({s.venue_id?.name || "Unknown Venue"})
+            </Select>
+            <Select label={s.section} value={section?._id ?? ""} onChange={(e) => go({ section: e.target.value, event: event?._id })} disabled={!here.length}>
+              <option value="" disabled>
+                {ready && !here.length ? t.sections.none : s.choose}
+              </option>
+              {here.map((x) => (
+                <option key={x._id} value={x._id}>
+                  {venueId || !x.venue_id ? x.name : `${x.name}, ${x.venue_id.name}`}
                 </option>
               ))}
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {filterSectionId === "All" ? (
-        <div className="py-20 text-center border border-dashed border-card-border rounded-3xl bg-card/50">
-          <Armchair className="mx-auto h-12 w-12 text-subtext/50 mb-4" />
-          <h3 className="text-lg font-bold text-text mb-1">Select a Section</h3>
-          <p className="text-subtext">
-            You must select a specific section to manage its seats.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {/* Toolbar */}
-          <div className="flex items-center justify-between p-4 bg-primary/5 border border-primary/20 rounded-2xl">
-            <div className="flex items-center gap-2 text-primary font-bold">
-              <ShieldAlert size={20} />
-              <span>Selected Section holds {totalSeats} seats.</span>
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                onClick={() => setWipeConfirmOpen(true)}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-error/50 text-error hover:bg-error/10 font-bold transition-colors text-sm"
-              >
-                <Trash2 size={16} /> Wipe Seats
-              </button>
-              <button
-                onClick={() => setGeneratorOpen(true)}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold transition-colors shadow-lg shadow-primary/20 text-sm"
-              >
-                <Play size={16} fill="currentColor" /> Generate Block
-              </button>
-            </div>
+            </Select>
+            <Select label={s.event} value={event?._id ?? ""} onChange={(e) => go({ section: section?._id, event: e.target.value })} disabled={!selling.length}>
+              <option value="">{s.noEvent}</option>
+              {selling.map((e) => (
+                <option key={e._id} value={e._id}>
+                  {e.title}
+                </option>
+              ))}
+            </Select>
           </div>
 
-          {/* Data Table */}
-          <div className="bg-card border border-card-border rounded-3xl overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              {loadingSeats ? (
-                <div className="py-12 flex justify-center">
-                  <Loader2 className="animate-spin text-primary" size={32} />
-                </div>
-              ) : seats.length === 0 ? (
-                <div className="py-12 text-center text-subtext">
-                  No seats generated for this section yet.
-                </div>
-              ) : (
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-card-border/30 text-subtext text-xs uppercase tracking-wider">
-                      <th className="p-4 font-bold rounded-tl-3xl">Seat #</th>
-                      <th className="p-4 font-bold">Status</th>
-                      <th className="p-4 font-bold text-right rounded-tr-3xl">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-card-border">
-                    {seats.map((seat) => (
-                      <tr
-                        key={seat._id}
-                        className="hover:bg-card-border/10 transition-colors"
-                      >
-                        <td className="p-4 font-mono font-bold text-text">
-                          #{seat.number}
-                        </td>
-                        <td className="p-4">
-                          <span
-                            className={`px-2.5 py-1 text-xs font-bold rounded-lg border ${
-                              seat.status === "available"
-                                ? "bg-success/10 text-success border-success/20"
-                                : seat.status === "reserved"
-                                  ? "bg-accent/10 text-accent border-accent/20"
-                                  : "bg-error/10 text-error border-error/20"
-                            }`}
-                          >
-                            {seat.status}
-                          </span>
-                        </td>
-                        <td className="p-4 text-right">
-                          <button
-                            onClick={() => toggleSeatStatus(seat)}
-                            className="text-xs font-bold px-3 py-1.5 border border-card-border rounded-lg text-subtext hover:text-text hover:border-text transition-colors"
-                          >
-                            Toggle State
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            {/* Pagination */}
-            {totalSeats > 0 && (
-              <div className="flex items-center justify-between p-4 border-t border-card-border bg-background/50">
-                <span className="text-sm font-medium text-subtext">
-                  Showing {(page - 1) * limit + 1} to{" "}
-                  {Math.min(page * limit, totalSeats)} of {totalSeats} seats
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    disabled={page === 1}
-                    onClick={() => setPage(page - 1)}
-                    className="p-2 border border-card-border rounded-xl text-subtext hover:text-text disabled:opacity-50 transition-colors bg-card"
-                  >
-                    <ChevronLeft size={20} />
-                  </button>
-                  <button
-                    disabled={page * limit >= totalSeats}
-                    onClick={() => setPage(page + 1)}
-                    className="p-2 border border-card-border rounded-xl text-subtext hover:text-text disabled:opacity-50 transition-colors bg-card"
-                  >
-                    <ChevronRight size={20} />
-                  </button>
-                </div>
+          <div className="in-house overflow-hidden rounded-panel bg-ground">
+            {section ? (
+              <Plan key={`${section._id}|${event?._id}`} section={section} event={event} mine={mine} owner={venue?.admin_id?.name} onAdd={() => setDialog("add")} />
+            ) : (
+              <div className="grid min-h-[420px] place-items-center">
+                {!ready ? (
+                  <Holes label={t.common.loading} />
+                ) : (
+                  <Nothing title={here.length ? s.choose : t.sections.none} text={here.length ? s.chooseText : t.sections.noneText} picture={seatPicture("mine", "azur")}>
+                    {!here.length && (
+                      <Link to={`/sections${venueId ? `?venue=${venueId}` : ""}`} className={buttonLook()}>
+                        {t.sections.title}
+                      </Link>
+                    )}
+                  </Nothing>
+                )}
               </div>
             )}
           </div>
-        </div>
+        </>
       )}
+      {section && dialog === "add" && <AddSeats section={section} onClose={() => setDialog(null)} />}
+      {section && dialog === "clear" && <ClearSeats section={section} onClose={() => setDialog(null)} />}
+    </Page>
+  );
+}
 
-      {/* Generator Modal */}
-      {generatorOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
-          <div className="bg-card w-full max-w-sm rounded-4xl border border-card-border shadow-2xl p-6">
-            <h3 className="text-xl font-bold text-text mb-2">
-              Automated Generator
-            </h3>
-            <p className="text-sm text-subtext mb-6">
-              Create blocked sequential seats instantly.
-            </p>
+function Plan({ section, event, mine, owner, onAdd }: { section: Section; event?: EventRow; mine: boolean; owner?: string; onAdd: () => void }) {
+  const { t } = useTranslation();
+  const s = t.seats;
+  const [group, setGroup] = useState(1);
+  const [chosen, setChosen] = useState<string | null>(null);
+  /** What was set here. The backend keeps it, but does not send it back with the list. */
+  const [set, setSet] = useState<Record<string, Stored>>({});
+  const [box, width] = useWidth<HTMLDivElement>();
+  const live = useLive<Answer>(api.seats.list, { section_id: section._id, page: group, limit: GROUP, ...(event ? { event_id: event._id } : {}) });
+  const total = live.data?.total ?? 0;
+  const paper: Paper = event ? paperOf(event.category) : "azur";
+  const seats: Seat[] = (live.data?.seats ?? []).map((x) => ({ id: x._id, number: x.number, state: look[x.status !== "available" ? x.status : (set[x._id] ?? "available")] }));
+  const seat = seats.find((x) => x.id === chosen);
+  const counts = { free: 0, held: 0, taken: 0 };
+  for (const x of seats) counts[x.state]++;
 
-            <form onSubmit={handleGenerate} className="space-y-4">
-              {genError && (
-                <div className="text-xs text-error font-bold p-2 bg-error/10 rounded-lg">
-                  {genError}
+  if (live.error || live.silent) return <Failed live={live} className="py-24" />;
+  if (live.data && total === 0)
+    return (
+      <Nothing title={s.none} text={mine ? s.noneText : undefined} picture={seatPicture("free")} className="py-20">
+        {mine && (
+          <Button icon={Plus} onClick={onAdd}>
+            {s.add}
+          </Button>
+        )}
+      </Nothing>
+    );
+
+  const inner = Math.min(width - 24, 1000);
+  return (
+    <div className="grid room:grid-cols-[minmax(0,1fr)_300px]">
+      <div ref={box} className="min-w-0 pt-5">
+        {width > 0 && (
+          <>
+            <Stage title={event?.title ?? section.venue_id?.name ?? section.name} paper={paper} width={Math.min(inner, 520)} />
+            <div className="mt-6">
+              {live.data ? (
+                <div className={live.stale ? "opacity-50 transition-opacity" : "transition-opacity"}>
+                  <SeatPlan seats={seats} paper={paper} width={inner} chosen={chosen} onChoose={setChosen} />
+                </div>
+              ) : (
+                <div className="grid h-64 place-items-center">
+                  <Holes label={t.common.loading} />
                 </div>
               )}
+            </div>
+          </>
+        )}
+        {total > GROUP && (
+          <nav aria-label={s.blocks} className="flex flex-wrap justify-center gap-1.5 px-4 pt-3 pb-1">
+            {Array.from({ length: Math.ceil(total / GROUP) }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-current={group === i + 1 || undefined}
+                onClick={() => (setGroup(i + 1), setChosen(null))}
+                className={`press figures h-9 rounded-[10px] px-3 text-sm font-semibold ${group === i + 1 ? "bg-solid text-on-solid" : "bg-hollow"}`}
+              >
+                {number(i * GROUP + 1)}–{number(Math.min(total, (i + 1) * GROUP))}
+              </button>
+            ))}
+          </nav>
+        )}
+        <ul className="flex flex-wrap justify-center gap-x-7 gap-y-2 px-5 pt-3 pb-6 text-sm">
+          {(["free", "held", "taken"] as const).map((state) => (
+            <li key={state} className="flex items-center gap-2">
+              <img src={seatPicture(state)} alt="" style={{ height: 30, width: 30 * ratio.seat }} />
+              <span>{s.state[state]}</span>
+              {event && total <= GROUP && live.data && <span className="figures font-semibold">{number(counts[state])}</span>}
+            </li>
+          ))}
+        </ul>
+      </div>
 
-              <div className="flex gap-4">
-                <div className="flex-1">
-                  <label className="block text-xs font-bold text-subtext mb-1 uppercase tracking-wider">
-                    Start Number
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={genStart}
-                    onChange={(e) => setGenStart(e.target.value)}
-                    className="w-full bg-background border border-card-border rounded-xl p-3 text-text font-mono"
-                  />
-                </div>
-                <div className="flex-1">
-                  <label className="block text-xs font-bold text-subtext mb-1 uppercase tracking-wider">
-                    Count
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    max={5000}
-                    value={genCount}
-                    onChange={(e) => setGenCount(e.target.value)}
-                    className="w-full bg-background border border-card-border rounded-xl p-3 text-text font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-4 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setGeneratorOpen(false)}
-                  className="flex-1 py-3 text-subtext font-bold rounded-xl transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  disabled={generating}
-                  type="submit"
-                  className="flex-1 bg-primary text-white font-bold rounded-xl transition-colors disabled:opacity-50"
-                >
-                  {generating ? (
-                    <Loader2 className="animate-spin mx-auto" />
-                  ) : (
-                    "Launch Engine"
-                  )}
-                </button>
-              </div>
-            </form>
+      <aside className="m-3 rounded-[14px] bg-panel p-5">
+        <div className="room:sticky room:top-6">
+          <h2 className="text-lg font-bold">{section.name}</h2>
+          <p className="figures text-soft">{s.of(total)}</p>
+          {event && <p className="mt-0.5 text-sm text-soft">{s.liveNote(event.title)}</p>}
+          <div className="mt-5 border-t border-line pt-5">
+            {!mine ? (
+              <p className="text-soft">{s.locked(owner ?? "?")}</p>
+            ) : !seat ? (
+              <p className="text-soft">{s.pick}</p>
+            ) : (
+              <Inspector key={seat.id} seat={seat} paper={paper} byEvent={!!event && live.data?.seats.find((x) => x._id === seat.id)?.status !== "available"} onSet={(status) => setSet((old) => ({ ...old, [seat.id]: status }))} />
+            )}
           </div>
         </div>
-      )}
-
-      {/* Wipe Confirm */}
-      {wipeConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
-          <div className="bg-card w-full max-w-sm rounded-4xl border border-error/50 shadow-2xl shadow-error/10 p-6 text-center">
-            <div className="w-16 h-16 bg-error/10 text-error rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <Trash2 size={32} />
-            </div>
-            <h3 className="text-xl font-bold text-error mb-2">
-              Wipe Entire Section?
-            </h3>
-            <p className="text-sm text-subtext mb-6">
-              This action is irreversible and drops all current seating capacity
-              for the chosen section.
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setWipeConfirmOpen(false)}
-                className="flex-1 py-3 bg-background border border-card-border rounded-xl font-bold text-text"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleWipe}
-                disabled={wiping}
-                className="flex-1 py-3 bg-error text-white font-bold rounded-xl disabled:opacity-50"
-              >
-                {wiping ? (
-                  <Loader2 className="animate-spin mx-auto" />
-                ) : (
-                  "Purge All"
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      </aside>
     </div>
+  );
+}
+
+function Inspector({ seat, paper, byEvent, onSet }: { seat: Seat; paper: Paper; byEvent: boolean; onSet: (status: Stored) => void }) {
+  const { t } = useTranslation();
+  const s = t.seats;
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const change = async (state: SeatState) => {
+    if (busy || state === seat.state) return;
+    const status = (Object.keys(look) as Stored[]).find((k) => look[k] === state)!;
+    setBusy(true);
+    setProblem(null);
+    const done = await call(convex.mutation(api.seats.update, { id: seat.id, status }));
+    setBusy(false);
+    if (done.success) onSet(status);
+    else setProblem(reason(done.message, t));
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-end gap-4">
+        <img src={seatPicture(seat.state === "free" ? "mine" : seat.state, paper)} alt="" style={{ height: 76, width: 76 * ratio.seat }} />
+        <div className="pb-1">
+          <PosterText cap={30} cut={85} label={s.seat(seat.number)}>
+            {String(seat.number)}
+          </PosterText>
+          <p className="mt-2 font-semibold">{s.state[seat.state]}</p>
+        </div>
+      </div>
+      {/* Sold or held for this event: that is decided by a purchase, not here. */}
+      {!byEvent && (
+        <>
+          <Segments
+            label={s.setState}
+            value={seat.state}
+            onChange={change}
+            options={[
+              { value: "free", label: s.state.free },
+              { value: "held", label: s.state.held },
+              { value: "taken", label: s.state.taken },
+            ]}
+            className={busy ? "opacity-60" : undefined}
+          />
+          <p className="text-sm text-soft">{s.stateNote}</p>
+        </>
+      )}
+      <Problem>{problem}</Problem>
+    </div>
+  );
+}
+
+function AddSeats({ section, onClose }: { section: Section; onClose: () => void }) {
+  const { t } = useTranslation();
+  const s = t.seats;
+  const [first, setFirst] = useState(String((section.seat_count ?? 0) + 1));
+  const [many, setMany] = useState("");
+  const [wrong, setWrong] = useState<{ first?: string; many?: string }>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const from = Number(first);
+  const count = Number(many);
+  const fine = Number.isInteger(from) && from >= 1 && Number.isInteger(count) && count >= 1 && count <= MOST;
+
+  const save = async () => {
+    const found = {
+      ...(!Number.isInteger(from) || from < 1 ? { first: s.error.first } : {}),
+      ...(!Number.isInteger(count) || count < 1 || count > MOST ? { many: s.error.count } : {}),
+    };
+    setWrong(found);
+    if (Object.keys(found).length) return;
+    setBusy(true);
+    setProblem(null);
+    // Five thousand seats take a while: this one waits as long as it needs.
+    const done = await call(convex.action(api.seats.generate, { section_id: section._id, start_number: from, count }), 0);
+    setBusy(false);
+    if (!done.success) return setProblem(reason(done.message, t));
+    toast(done.generated_count ? s.created(done.generated_count) : s.createdNone);
+    onClose();
+  };
+
+  return (
+    <Dialog
+      firm
+      width={420}
+      title={s.addTitle}
+      onClose={() => !busy && onClose()}
+      onSubmit={save}
+      foot={
+        <>
+          <Button kind="quiet" onClick={onClose} disabled={busy}>
+            {t.common.cancel}
+          </Button>
+          <Button type="submit" busy={busy} icon={Armchair}>
+            {busy ? s.creating : s.create}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-soft">{section.name}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Input label={s.first} type="number" min={1} inputMode="numeric" value={first} onChange={(e) => (setFirst(e.target.value), setWrong({ ...wrong, first: undefined }))} error={wrong.first} />
+          <Input label={s.howMany} type="number" min={1} max={MOST} inputMode="numeric" value={many} onChange={(e) => (setMany(e.target.value), setWrong({ ...wrong, many: undefined }))} error={wrong.many} autoFocus />
+        </div>
+        {fine && <p className="text-sm">{s.preview(number(from), number(from + count - 1))}</p>}
+        <Problem>{problem}</Problem>
+      </div>
+    </Dialog>
+  );
+}
+
+function ClearSeats({ section, onClose }: { section: Section; onClose: () => void }) {
+  const { t } = useTranslation();
+  const s = t.seats;
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const remove = async () => {
+    setBusy(true);
+    setProblem(null);
+    const done = await call(convex.action(api.seats.clearSection, { section_id: section._id }), 0);
+    setBusy(false);
+    if (!done.success) return setProblem(reason(done.message, t));
+    toast(s.cleared);
+    onClose();
+  };
+  return (
+    <Confirm title={s.clearTitle} action={section.seat_count ? s.clearAction(section.seat_count) : s.clear} busy={busy} problem={problem} onConfirm={remove} onClose={() => !busy && onClose()}>
+      <p>{s.clearText(section.seat_count ?? 0, section.name)}</p>
+      <p className="font-semibold">{s.clearSold}</p>
+    </Confirm>
   );
 }
