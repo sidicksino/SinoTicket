@@ -6,7 +6,7 @@ import { useCompact } from "@/hooks/useCompact";
 import { font, radius } from "@/theme/tokens";
 import { Children, Fragment, createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, TextInput, View, useWindowDimensions, type TextInputProps } from "react-native";
+import { StyleSheet, TextInput, View, useWindowDimensions, type TextInputProps, type TextInputInstance } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 type Box = { y: number; height: number };
@@ -76,7 +76,7 @@ type LineProps = TextInputProps & {
   /** The answer has all it needs. */
   enough?: boolean;
   secret?: boolean;
-  ref?: Ref<TextInput>;
+  ref?: Ref<TextInputInstance>;
 };
 
 /** One line of a slip. The label lies on it like a placeholder, and moves up as soon as you write. */

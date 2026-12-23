@@ -6,7 +6,7 @@
 
 **Event ticketing for Chad: discover events, pick your seat, and keep your ticket on your phone.**
 
-![Expo](https://img.shields.io/badge/Expo-57-000020?logo=expo&logoColor=white)
+![Expo](https://img.shields.io/badge/Expo-58-000020?logo=expo&logoColor=white)
 ![React Native](https://img.shields.io/badge/React_Native-0.86-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
 ![Convex](https://img.shields.io/badge/Backend-Convex-EE342F)
@@ -117,7 +117,7 @@ The full details (data model, every backend function, and the booking sequence) 
 ## Getting started
 
 ### Prerequisites
-- Node.js 18 or newer
+- Node.js 22.13 or newer (Expo 58 needs it)
 - Xcode with an iOS simulator, or Android Studio
 - Free accounts on [Convex](https://convex.dev) and [Clerk](https://clerk.com)
 
@@ -186,11 +186,11 @@ Connect the iPhone with a cable, then:
 npm run iphone
 ```
 
-This puts the finished app on the phone. It needs no server on your computer. A free Apple account is enough, with two limits: no push notifications, and after 7 days the app has to be installed again.
+This puts the finished app on the phone. It needs no server on your computer. A free Apple account is enough, with three limits: no push notifications, at most three of your own apps on the phone, and after 7 days the app has to be installed again.
 
 The first time, the phone needs two switches: **Developer Mode** (Settings → Privacy & Security), and **trust** for your certificate (Settings → General → VPN & Device Management).
 
-Expo Go cannot open this project: it only runs projects of its own SDK version.
+We build the app itself and do not test it in Expo Go. iOS 27 only opens apps that use Apple's "scene" start-up; Expo 58 takes care of that.
 
 ### 5. Admin dashboard (optional)
 

@@ -1,13 +1,13 @@
 import { ratio, splashFit } from "@/assets/3d";
 import { introTicket } from "@/components/Intro";
 import { Button } from "@/components/ui/Button";
+import { LANGUAGE_BUTTON, LanguageMenu } from "@/components/ui/LanguageMenu";
 import { PosterTitle } from "@/components/ui/PosterTitle";
 import { Screen } from "@/components/ui/Screen";
-import { Segments } from "@/components/ui/Segments";
 import { Spin3D } from "@/components/ui/Spin3D";
 import { Txt } from "@/components/ui/Txt";
 import { useTilt } from "@/hooks/useTilt";
-import { getCurrentLanguage, setAppLanguage } from "@/i18n";
+import { getCurrentLanguage } from "@/i18n";
 import { useIntroRunning } from "@/lib/splash";
 import { GUTTER } from "@/theme/tokens";
 import { useRouter } from "expo-router";
@@ -18,13 +18,13 @@ import Animated, { Easing, useAnimatedStyle, useDerivedValue, useReducedMotion, 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /** Comes up from below once the intro is gone. */
-function Rise({ on, delay, children, style }: { on: boolean; delay: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+function Rise({ on, delay, children, style, ...rest }: { on: boolean; delay: number; children: ReactNode; style?: StyleProp<ViewStyle>; pointerEvents?: "box-none" }) {
   const p = useSharedValue(0);
   useEffect(() => {
     if (on) p.set(withDelay(delay, withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) })));
   }, [on, delay, p]);
   const rising = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 26 }] }));
-  return <Animated.View style={[style, rising]}>{children}</Animated.View>;
+  return <Animated.View {...rest} style={[style, rising]}>{children}</Animated.View>;
 }
 
 /** The front door. The ticket of the launch screen glides up to its place and the words appear under it. */
@@ -66,18 +66,11 @@ export default function Welcome() {
 
   return (
     <Screen paper="azur">
-      <Rise on={!covered} delay={wait} style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <Segments
-          label={t("profile.language")}
-          value={language}
-          onChange={(value) => void setAppLanguage(value)}
-          options={[
-            { value: "fr", label: "FR", spoken: t("language.fr") },
-            { value: "en", label: "EN", spoken: t("language.en") },
-          ]}
-        />
+      <Rise on={!covered} delay={wait} pointerEvents="box-none" style={styles.menu}>
+        <LanguageMenu top={insets.top + 8} />
       </Rise>
 
+      <View style={{ height: insets.top + 8 + LANGUAGE_BUTTON }} />
       <View
         style={styles.stage}
         onLayout={(e) => {
@@ -109,7 +102,8 @@ export default function Welcome() {
 }
 
 const styles = StyleSheet.create({
-  top: { alignItems: "flex-end", paddingHorizontal: GUTTER },
+  // Above the ticket, which may turn and grow over its own place.
+  menu: { ...StyleSheet.absoluteFill, zIndex: 2 },
   stage: { flex: 1, alignItems: "center", justifyContent: "center", zIndex: 1 },
   words: { paddingHorizontal: GUTTER },
 });

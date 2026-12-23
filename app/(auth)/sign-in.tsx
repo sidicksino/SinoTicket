@@ -13,7 +13,7 @@ import { useSignIn } from "@clerk/expo";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TextInput } from "react-native";
+import type { TextInputInstance } from "react-native";
 
 export default function SignIn() {
   const { t } = useTranslation();
@@ -28,7 +28,7 @@ export default function SignIn() {
   const [askCode, setAskCode] = useState(false);
   const [done, setDone] = useState(false);
   const { run, fail, clear, at, has, busy } = useSteps();
-  const passwordField = useRef<TextInput>(null);
+  const passwordField = useRef<TextInputInstance>(null);
   const address = email.trim().toLowerCase();
 
   const edit = (set: (value: string) => void) => (value: string) => {

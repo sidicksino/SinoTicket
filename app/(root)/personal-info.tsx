@@ -11,7 +11,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TextInput } from "react-native";
+import type { TextInputInstance } from "react-native";
 
 export default function PersonalInfo() {
   const { t } = useTranslation();
@@ -28,7 +28,7 @@ export default function PersonalInfo() {
   const email = user?.primaryEmailAddress?.emailAddress ?? me?.email ?? "";
   /** A new one: where it lies on the phone, and what is sent. */
   const [photo, setPhoto] = useState<{ uri: string; file: string } | null>(null);
-  const phoneField = useRef<TextInput>(null);
+  const phoneField = useRef<TextInputInstance>(null);
   const [problem, setProblem] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);

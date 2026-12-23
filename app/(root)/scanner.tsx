@@ -15,7 +15,7 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "ex
 import { useKeepAwake } from "expo-keep-awake";
 import * as Linking from "expo-linking";
 import { useIsFocused } from "expo-router";
-import { StatusBar } from "expo-status-bar";
+import { Bar } from "@/components/ui/Bar";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -179,7 +179,7 @@ function Answer({ verdict, width, top, bottom, onNext }: { verdict: Verdict; wid
   const sign = kind === "ok" ? "check" : paper === "tomate" ? "close" : "alert";
   return (
     <Animated.View entering={FadeIn.duration(90)} exiting={FadeOut.duration(140)} accessibilityViewIsModal style={StyleSheet.absoluteFill}>
-      <StatusBar style="dark" />
+      <Bar style="dark" />
       <OnPaper paper={paper}>
         <Press give={1} feel="none" onPress={onNext} accessible={false} style={[styles.answer, { backgroundColor: papers[paper], paddingTop: top + 24, paddingBottom: bottom + 16 }]}>
           <View style={styles.message} accessibilityLiveRegion="assertive">

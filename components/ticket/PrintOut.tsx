@@ -3,7 +3,7 @@ import { Picture } from "@/components/ui/Picture";
 import { thud, tick } from "@/lib/haptics";
 import { useEffect, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   useAnimatedReaction,
@@ -75,15 +75,15 @@ export function PrintOut({ width, ticketWidth, ticketHeight, drop, children, onP
     },
   );
 
-  const drag = Gesture.Pan()
-    .onUpdate((e) => {
+  const drag = usePanGesture({
+    onUpdate: (e) => {
       if (torn.value || out.value < 1) return;
       // The paper gives a little, then holds.
       const down = Math.max(0, e.translationY);
       pullY.value = 28 * (1 - Math.exp(-down / 60));
       pullX.value = Math.max(-1, Math.min(1, e.translationX / 160));
-    })
-    .onEnd((e) => {
+    },
+    onDeactivate: (e) => {
       if (torn.value || out.value < 1) return;
       if (e.translationY > PULL || (e.velocityY > FLICK && e.translationY > 16)) {
         torn.value = true;
@@ -93,7 +93,8 @@ export function PrintOut({ width, ticketWidth, ticketHeight, drop, children, onP
       }
       pullY.value = withSpring(0, { duration: 400, dampingRatio: 0.8 });
       pullX.value = withSpring(0, { duration: 500, dampingRatio: 0.5 });
-    });
+    },
+  });
 
   const paper = useAnimatedStyle(() => ({
     transform: [{ translateY: (out.value - 1) * (ticketHeight - GRIP + 8) - GRIP + pullY.value }, { rotate: `${swing.value * 1.1 - pullX.value * 3}deg` }],

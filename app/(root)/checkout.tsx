@@ -93,13 +93,15 @@ function Payment({ event, kindId, kindName, price, reservations, seats, until }:
     setBusy(true);
     setProblem(null);
     try {
+      let ticketId = "";
       for (const id of reservations) {
         if (paid.includes(id)) continue;
-        await checkout({ reservation_id: id as any, payment_method: method });
+        const { ticket } = await checkout({ reservation_id: id as any, payment_method: method });
+        ticketId = ticket._id;
         setPaid((done) => [...done, id]);
       }
       good();
-      router.replace({ pathname: "/success", params: { event_id: event._id, category_id: kindId, seat_numbers: seats, count: String(count) } });
+      router.replace({ pathname: "/success", params: { event_id: event._id, ticket_id: ticketId, category_id: kindId, seat_numbers: seats, count: String(count) } });
     } catch (e) {
       wrong();
       setBusy(false);

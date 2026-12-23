@@ -17,7 +17,7 @@ const lost = new Set<Source>();
 
 /** Pictures from the network are kept on the phone: they cost data once, and are there without a connection. */
 async function locate(source: Source) {
-  if (typeof source === "number") return RNImage.resolveAssetSource(source).uri;
+  if (typeof source === "number") return RNImage.resolveAssetSource(source)!.uri;
   if (!source.startsWith("http")) return source;
   const path = (await CachedImage.prefetch(source, "disk")) ? await CachedImage.getCachePathAsync(source) : null;
   if (!path) throw new Error("The picture could not be fetched");

@@ -14,7 +14,7 @@ import { useSignUp } from "@clerk/expo";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TextInput } from "react-native";
+import type { TextInputInstance } from "react-native";
 
 const EXISTS = "form_identifier_exists";
 
@@ -31,8 +31,8 @@ export default function SignUp() {
   const [askCode, setAskCode] = useState(false);
   const [done, setDone] = useState(false);
   const { run, fail, clear, at, has, busy } = useSteps();
-  const emailField = useRef<TextInput>(null);
-  const passwordField = useRef<TextInput>(null);
+  const emailField = useRef<TextInputInstance>(null);
+  const passwordField = useRef<TextInputInstance>(null);
 
   const edit = (set: (value: string) => void) => (value: string) => {
     set(value);

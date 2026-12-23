@@ -2,7 +2,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useNotificationTaps } from "@/hooks/usePushNotifications";
 import { font } from "@/theme/tokens";
 import { MaterialIcons } from "@expo/vector-icons";
-import { NativeTabs } from "expo-router/unstable-native-tabs";
+import { NativeTabs } from "expo-router/native-tabs";
 import { useTranslation } from "react-i18next";
 
 const TABS = [

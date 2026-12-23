@@ -18,7 +18,7 @@ import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "e
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { Easing, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useSharedValue, withTiming } from "react-native-reanimated";
 import { captureRef } from "react-native-view-shot";
 import { scheduleOnRN } from "react-native-worklets";
@@ -156,7 +156,7 @@ function Hand({ tickets }: { tickets: MyTicket[] }) {
     return () => clearTimeout(go);
   }, [following, step, list]);
 
-  const back = useRef<View>(null);
+  const back = useRef<ViewInstance>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<(Notice & { of: string }) | null>(null);
   const save = async () => {

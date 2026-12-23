@@ -15,7 +15,6 @@ const fr: Translation = {
       showPassword: "Afficher le mot de passe",
       hidePassword: "Masquer le mot de passe",
     },
-    language: { en: "Anglais", fr: "Français" },
     states: {
       failedTitle: "Pas de réseau",
       failedText: "SinoTicket ne répond pas. Cette page revient dès que le réseau est de retour.",

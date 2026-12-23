@@ -135,19 +135,19 @@ SinoTicket/
 ### Frontend
 | Package | Version | Purpose |
 |---|---|---|
-| `expo` / `react-native` | 57 / 0.86 | Cross-platform runtime |
-| `expo-router` | 57 | File-based navigation, native tab bar, zoom transition |
-| `@clerk/expo` | 3 | Sign-in |
-| `react-native-reanimated` + `react-native-worklets` | 4.5 | Motion, on the UI thread |
-| `react-native-gesture-handler` | 2.32 | Pulling, turning and swiping tickets |
-| `@shopify/react-native-skia` | 2.6 | Prints photographs in one ink, draws tickets |
-| `expo-image` | 57 | Pictures and the frames of turning 3D objects |
-| `expo-camera` | 57 | Ticket scanner |
-| `expo-notifications` | 57 | Push notifications |
-| `expo-secure-store` | 57 | Session, language and theme |
+| `expo` / `react-native` | 58 / 0.88 | Cross-platform runtime |
+| `expo-router` | 58 | File-based navigation, native tab bar, zoom transition |
+| `@clerk/expo` | 4 | Sign-in |
+| `react-native-reanimated` + `react-native-worklets` | 4.7 / 0.13 | Motion, on the UI thread |
+| `react-native-gesture-handler` | 3.3 | Pulling, turning and swiping tickets |
+| `@shopify/react-native-skia` | 2.14 | Prints photographs in one ink, draws tickets |
+| `expo-image` | 58 | Pictures and the frames of turning 3D objects |
+| `expo-camera` | 58 | Ticket scanner |
+| `expo-notifications` | 58 | Push notifications |
+| `expo-secure-store` | 58 | Session, language and theme |
 | `@react-native-async-storage/async-storage` | 2.2 | Events and tickets for use without a network |
 | `i18next` + `react-i18next` | 26 / 17 | English and French |
-| `react-native-qrcode-svg`, `react-native-view-shot` | 6 / 5 | The code on a ticket, and saving it as a picture |
+| `react-native-qrcode-svg`, `react-native-view-shot` | 6 / 6 | The code on a ticket, and saving it as a picture |
 
 Styling is plain `StyleSheet` with the tokens in `theme/`. There is no CSS framework.
 
@@ -299,9 +299,11 @@ The building blocks are in `components/ui/`:
 | Component | Purpose |
 |---|---|
 | `Screen`, `TopBar` | The frame of a page |
+| `Bar` | Colour of the clock and battery. Use this, not `StatusBar`: iOS 27 asks the page in front, so the root stack hands on what the newest `Bar` wants |
 | `Txt`, `PosterTitle`, `PosterText` | Text, and titles set like a poster: every line fills the width |
 | `Press`, `Button`, `TextLink`, `RoundButton`, `TicketButton` | Everything you can press. `TicketButton` is the one that buys |
 | `CodeField`, `Segments`, `Rows` | The code from an e-mail, and settings |
+| `LanguageMenu` | The language button of the welcome page and its list. It shows every language of `i18n/resources.ts` |
 | `Print`, `Picture`, `Spin3D` | Photographs in one ink, 3D objects, and 3D objects that turn |
 | `Nothing`, `Failed`, `Note`, `Bone`, `Holes` | Empty, gone wrong, notice, loading |
 
@@ -321,7 +323,7 @@ All forms are made of the same parts, in `components/auth/`:
 
 ### 4.7 Native Tab Bar
 
-The tab bar is the one of the phone, through `NativeTabs` from **`expo-router/unstable-native-tabs`**: `UITabBar` with SF Symbols on iOS, Material navigation with `MaterialIcons` on Android. See `app/(root)/(tabs)/_layout.tsx`.
+The tab bar is the one of the phone, through `NativeTabs` from **`expo-router/native-tabs`**: `UITabBar` with SF Symbols on iOS, Material navigation with `MaterialIcons` on Android. See `app/(root)/(tabs)/_layout.tsx`.
 
 It lies on top of the page, so pages in the tabs ask `useTabArea()` (`hooks/useTabArea.ts`) how much room is left above and below.
 

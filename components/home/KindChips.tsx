@@ -7,7 +7,7 @@ import { KINDS, type Kind } from "@/lib/events";
 import { GUTTER } from "@/theme/tokens";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 
 const PLATE = 46;
 
@@ -25,7 +25,7 @@ const OBJECT: Record<Kind, { name: PictureName; height: number; foot: number }> 
 export function KindChips({ value, onChange }: { value: Kind; onChange: (kind: Kind) => void }) {
   const { t } = useTranslation();
   const { c } = useTheme();
-  const row = useRef<ScrollView>(null);
+  const row = useRef<ScrollViewInstance>(null);
   // "See all events" on an empty page also chooses "All". Its button may be out of sight by then.
   useEffect(() => {
     if (value === "All") row.current?.scrollTo({ x: 0 });

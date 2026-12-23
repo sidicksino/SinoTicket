@@ -13,7 +13,6 @@ const en = {
       showPassword: "Show password",
       hidePassword: "Hide password",
     },
-    language: { en: "English", fr: "French" },
     states: {
       failedTitle: "No signal",
       failedText: "We can’t reach SinoTicket. This page comes back once you’re connected.",

@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
-import type { TextInput, TextInputProps } from "react-native";
+import type { TextInputInstance, TextInputProps } from "react-native";
 import { SlipLine } from "./Slip";
 
 /** Shortest password Clerk takes. */
@@ -11,7 +11,7 @@ type Props = Omit<TextInputProps, "onSubmitEditing"> & {
   error?: string;
   /** Called with what is written there. The last letters may not have reached the page yet. */
   onSubmit?: (text: string) => void;
-  ref?: Ref<TextInput>;
+  ref?: Ref<TextInputInstance>;
 };
 
 export function EmailLine({ onSubmit, ...props }: Props) {
