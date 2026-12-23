@@ -1,3 +1,4 @@
+import { filmWords } from "../film/words";
 import type { Locale } from "../lib/format";
 import type { Words } from "../three/journey";
 
@@ -12,7 +13,7 @@ const en = {
     title: "Your seat is waiting",
     text: "Concerts, matches, festivals: everything on in Chad. Choose your seat, and keep the ticket in your phone.",
     see: "See what’s on",
-    picture: "Two SinoTicket tickets. Drag them to turn them.",
+    picture: "A strip of tickets in 3D: a concert, a derby, a dance festival, a conference and a fashion show. Drag it to pull it along.",
   },
   steps: {
     seats: { title: "Take a seat", text: "The map shows the hall as it is right now: free, held or taken. Try it: tap a seat.", chosen: (n: number) => `Seat ${n} is yours for 15 minutes`, picture: "A hall in 3D with a stage and five rows of seats" },
@@ -40,7 +41,7 @@ const en = {
     section: "Tribune",
   },
   end: { title: "See you inside", text: "The app is still a test version, and no money is taken for now. Write to us if you would like to try it.", stores: "Get the app", ios: "App Store", android: "Google Play" },
-  ticket: { title: "Night of the guitars", day: "Saturday", time: "20:00", venue: "N’Djamena", section: "Section", sectionName: "VIP", seat: "Seat", scan: "Show this code at the door", welcome: "You’re in" } satisfies Words,
+  ticket: { title: "Night of the guitars", day: "Saturday", time: "20:00", venue: "N’Djamena", section: "Section", sectionName: "VIP", seat: "Seat", scan: "Show this code at the door", welcome: "You’re in", bills: filmWords.en.bills } satisfies Words,
 };
 
 const fr: typeof en = {
@@ -53,7 +54,7 @@ const fr: typeof en = {
     title: "Votre place vous attend",
     text: "Concerts, matchs, festivals\u00a0: tout ce qui se passe au Tchad. Choisissez votre siège et gardez le billet dans votre téléphone.",
     see: "Voir l’affiche",
-    picture: "Deux billets SinoTicket. Faites-les glisser pour les tourner.",
+    picture: "Une bande de billets en 3D\u00a0: un concert, un derby, un festival de danse, une conférence et un défilé. Faites-la glisser pour la dérouler.",
   },
   steps: {
     seats: { title: "Prenez place", text: "Le plan montre la salle telle qu’elle est maintenant\u00a0: libre, réservé ou pris. Essayez\u00a0: touchez un siège.", chosen: (n) => `La place ${n} est à vous pendant 15 minutes`, picture: "Une salle en 3D avec une scène et cinq rangs de sièges" },
@@ -81,7 +82,7 @@ const fr: typeof en = {
     section: "Tribune",
   },
   end: { title: "On se voit là-bas", text: "L’application est encore une version de test, et aucun argent n’est prélevé pour l’instant. Écrivez-nous si vous voulez l’essayer.", stores: "Obtenir l’application", ios: "App Store", android: "Google Play" },
-  ticket: { title: "La nuit des guitares", day: "Samedi", time: "20:00", venue: "N’Djamena", section: "Section", sectionName: "VIP", seat: "Place", scan: "Montrez ce code à l’entrée", welcome: "Bienvenue" },
+  ticket: { title: "La nuit des guitares", day: "Samedi", time: "20:00", venue: "N’Djamena", section: "Section", sectionName: "VIP", seat: "Place", scan: "Montrez ce code à l’entrée", welcome: "Bienvenue", bills: filmWords.fr.bills },
 };
 
 export type LandingTexts = typeof en;

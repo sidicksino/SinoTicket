@@ -1,6 +1,7 @@
 import { ArrowDown } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { heroFacing, stagePicture } from "../../brand/pictures";
+import heroStill from "../../assets/3d/hero/strip.webp";
+import { stagePicture } from "../../brand/pictures";
 import type { Paper } from "../../brand/tokens";
 import { OnPaper } from "../../context/ThemeContext";
 import { useMedia } from "../../lib/hooks";
@@ -25,6 +26,7 @@ export function Way({ text, header }: { text: LandingTexts; header: ReactNode })
   const [seat, setSeat] = useState(SEAT);
   const [state, setState] = useState<"waiting" | "alive" | "still">("waiting");
   const wide = useMedia("(min-width: 900px)");
+  const high = useMedia("(min-height: 840px)");
   const words = useRef(text.ticket);
 
   useEffect(() => {
@@ -74,22 +76,26 @@ export function Way({ text, header }: { text: LandingTexts; header: ReactNode })
         <canvas ref={canvas} className={cn("block size-full transition-opacity duration-300", state === "alive" ? "opacity-100" : "opacity-0")} />
       </div>
 
-      <Sheet look="azur" className="flex min-h-svh flex-col">
-        <div className="relative z-10">{header}</div>
-        <Slot ref={slot("hero")} label={text.hero.picture} className="min-h-[230px] flex-1 cursor-grab touch-pan-y active:cursor-grabbing">
-          {state !== "alive" && <img src={heroFacing} alt="" width={609} height={480} className="absolute inset-0 m-auto h-[82%] w-[84%] object-contain" />}
-        </Slot>
-        <div className="relative z-10 mx-auto w-full max-w-[1640px] px-5 pb-7 sm:px-8 sm:pb-9">
-          <PosterTitle as="h1" maxLines={wide ? 1 : 3} maxHeight={wide ? 230 : 250}>
-            {text.hero.title}
-          </PosterTitle>
-          <div className="mt-6 flex flex-col gap-5 min-[56.25rem]:flex-row min-[56.25rem]:items-center min-[56.25rem]:justify-between">
-            <p className="max-w-[580px] text-lg font-medium sm:text-xl">{text.hero.text}</p>
-            <a href="#on" className={buttonLook("solid", "lg", "sm:self-start min-[56.25rem]:self-auto")}>
+      <Sheet look="azur" className="flex min-h-svh flex-col overflow-hidden">
+        {still && <img src={heroStill} alt="" className="absolute inset-x-0 bottom-0 h-[350px] w-full object-cover object-right-bottom min-[56.25rem]:h-full" />}
+        <div className="relative z-20">{header}</div>
+        {/* The strip crosses the whole sheet, so its place lies under the words and not beside them. */}
+        <div className="relative mx-auto flex w-full max-w-[1640px] flex-1 flex-col px-5 sm:px-8 min-[56.25rem]:justify-center min-[56.25rem]:pb-[27svh]">
+          <div className="pointer-events-none relative z-20 pt-8 min-[56.25rem]:w-[47%] min-[56.25rem]:pt-4">
+            <PosterTitle as="h1" maxLines={3} maxHeight={wide ? (high ? 330 : 204) : 196}>
+              {text.hero.title}
+            </PosterTitle>
+            <p className="mt-6 max-w-[500px] text-lg font-medium sm:text-xl">{text.hero.text}</p>
+            <a href="#on" className={buttonLook("solid", "lg", "pointer-events-auto mt-6")}>
               {text.hero.see}
               <ArrowDown size={19} strokeWidth={2.4} aria-hidden />
             </a>
           </div>
+          <Slot
+            ref={slot("hero")}
+            label={text.hero.picture}
+            className="-mx-5 min-h-[350px] flex-1 cursor-grab touch-pan-y active:cursor-grabbing sm:-mx-8 min-[56.25rem]:absolute min-[56.25rem]:inset-y-0 min-[56.25rem]:right-0 min-[56.25rem]:mx-0 min-[56.25rem]:w-[50%]"
+          />
         </div>
       </Sheet>
 

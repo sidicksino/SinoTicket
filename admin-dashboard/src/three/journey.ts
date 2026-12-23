@@ -1,5 +1,5 @@
 /**
- * The way of one ticket down the landing page: its seat, the printer, the code on its back, the door.
+ * The way of one ticket down the landing page: the strip it is printed on, its seat, the printer, the code on its back, the door.
  * Every station of the page keeps a place free (`Slots`); the ticket travels from one to the next as you scroll.
  */
 import {
@@ -25,12 +25,13 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { drawCode } from "../brand/code";
 import { lettersReady } from "../brand/letters";
 import { standIn } from "../brand/prints";
-import { INK, papers } from "../brand/tokens";
+import { INK, KINDS, papers, type Kind } from "../brand/tokens";
 import { Room, Spring, between, clamp, drawPoster, drawText, drawTitle, mix, print, sheet, ticketModel, type TicketModel } from "./kit";
+import { COIL, PHOTO, Strip, TICKET, type Bill } from "./strip";
 
 export type SlotName = "hero" | "seats" | "print" | "code" | "door";
 export type Slots = Record<SlotName, HTMLElement>;
-export type Words = { title: string; day: string; time: string; venue: string; section: string; sectionName: string; seat: string; scan: string; welcome: string };
+export type Words = { title: string; day: string; time: string; venue: string; section: string; sectionName: string; seat: string; scan: string; welcome: string; bills: Bill[] };
 
 const PAPER = "rose";
 const STUB = "soleil";
@@ -46,6 +47,9 @@ const TAKEN = [2, 3, 6, 10, 13, 17, 19, 20, 24, 26, 30, 31, 34, 37, 38];
 export const FIRST_SEAT = 12;
 export const isTaken = (seat: number) => TAKEN.includes(seat);
 
+/** How far the coil stands back, so that its front lies near the page and not in your face. */
+const RISEN = 200;
+
 type Box = { x: number; y: number; width: number; height: number };
 
 export class Journey {
@@ -55,7 +59,7 @@ export class Journey {
   private readonly calm: boolean;
   private readonly onSeat: (seat: number) => void;
 
-  private pair = new Group();
+  private strip!: Strip;
   private hall = new Group();
   private seats!: InstancedMesh;
   private people!: InstancedMesh;
@@ -67,16 +71,20 @@ export class Journey {
   private back!: ReturnType<typeof sheet>;
   private words: Words;
   private photo!: HTMLCanvasElement;
+  private photos!: Record<Kind, HTMLCanvasElement>;
   private readonly mouth = new Plane(new Vector3(0, -1, 0), 0);
   /** The hall stays on its own sheet: nothing of it shows on the one above or below. */
   private readonly ceiling = new Plane(new Vector3(0, -1, 0), 0);
   private readonly floor = new Plane(new Vector3(0, 1, 0), 0);
 
+  private readonly stripFloor = new Plane(new Vector3(0, 1, 0), 0);
+
   private seat = FIRST_SEAT;
   private hovered = 0;
   private readonly tiltX = new Spring(0, 60, 0.8);
   private readonly tiltY = new Spring(0, 60, 0.8);
-  private readonly spin = new Spring(0, 46, 0.62);
+  /** How far the strip has run, in tickets. */
+  private readonly run = new Spring(0, 30, 1);
   private readonly lift = new Spring(1, 190, 0.45);
   private frame = 0;
   private last = 0;
@@ -95,7 +103,9 @@ export class Journey {
   static async open(canvas: HTMLCanvasElement, slots: Slots, words: Words, onSeat: (seat: number) => void) {
     await lettersReady();
     const journey = new Journey(canvas, slots, words, onSeat);
-    journey.photo = await print(standIn("Music", "b"), W, 168, 40);
+    const [photo, ...photos] = await Promise.all([print(standIn("Music", "b"), W, 168, 40), ...KINDS.map((kind) => print(standIn(kind, "a"), PHOTO.width, PHOTO.height, 0))]);
+    journey.photo = photo;
+    journey.photos = Object.fromEntries(KINDS.map((kind, i) => [kind, photos[i]])) as Record<Kind, HTMLCanvasElement>;
     journey.build();
     await journey.room.warm();
     journey.listen();
@@ -106,34 +116,13 @@ export class Journey {
 
   private build() {
     const { scene } = this.room;
-    this.buildPair();
+    this.strip = new Strip(this.photos, this.words.bills, [this.stripFloor]);
+    // It runs in once, and then waits for your hand.
+    if (!this.calm) this.run.value = -2.4;
     this.buildHall();
     this.buildPrinter();
     this.buildTicket();
-    scene.add(this.pair, this.hall, this.printer, this.ticket.group);
-  }
-
-  /** The two tickets of the logo. */
-  private buildPair() {
-    const shape = { width: 440, height: 236, split: 334, corner: 26, bite: 24, hole: 13 };
-    const make = (main: "soleil" | "tomate", stub: "soleil" | "tomate", name: boolean) => {
-      const face = sheet(shape.width, shape.height, 2.5, (ctx) => {
-        ctx.fillStyle = papers[main];
-        ctx.fillRect(0, 0, shape.split, shape.height);
-        ctx.fillStyle = papers[stub];
-        ctx.fillRect(shape.split, 0, shape.width, shape.height);
-        ctx.fillStyle = INK;
-        if (name) drawTitle(ctx, "Sino Ticket", 46, 42, 250, { maxHeight: 154, maxLines: 2, maxCap: 72 });
-      });
-      return ticketModel(shape, main, stub, face.texture, null, new Group(), 15);
-    };
-    const front = make("soleil", "tomate", true);
-    const behind = make("tomate", "soleil", false);
-    front.group.rotation.z = 0.2;
-    front.group.position.z = 20;
-    behind.group.rotation.z = 0.56;
-    behind.group.position.set(-12, 22, -22);
-    this.pair.add(behind.group, front.group);
+    scene.add(this.strip.group, this.hall, this.printer, this.ticket.group);
   }
 
   private buildHall() {
@@ -298,6 +287,7 @@ export class Journey {
     this.back.again();
     this.redrawScreen();
     this.redrawStamp();
+    this.strip.setBills(words.bills);
     this.seen = "";
   }
 
@@ -326,22 +316,20 @@ export class Journey {
         this.tiltX.goal = (e.clientY / window.innerHeight - 0.5) * 0.4;
       });
 
-    // The tickets of the first page can be turned by hand.
+    // The strip of the first page can be pulled along by hand.
     const { hero, seats } = this.slots;
     let from: { x: number; at: number } | null = null;
     on(hero, "pointerdown", (e) => {
-      from = { x: e.clientX, at: this.spin.value };
+      from = { x: e.clientX, at: this.run.value };
       hero.setPointerCapture(e.pointerId);
     });
     on(hero, "pointermove", (e) => {
-      if (from) this.spin.goal = from.at + (e.clientX - from.x) * 0.011;
+      if (from) this.run.goal = from.at + (e.clientX - from.x) / (TICKET * this.strip.group.scale.x);
     });
     const release = () => {
       if (!from) return;
       from = null;
-      // On to the nearest side that shows the name, in the direction it was going.
-      const turn = Math.PI * 2;
-      this.spin.goal = Math.round((this.spin.value + this.spin.velocity * 0.22) / turn) * turn;
+      this.run.goal = this.run.value + this.run.velocity * 0.3;
     };
     on(hero, "pointerup", release);
     on(hero, "pointercancel", release);
@@ -425,7 +413,7 @@ export class Journey {
 
   private draw(dt: number) {
     const canvas = this.canvas.getBoundingClientRect();
-    const springs = [this.tiltX, this.tiltY, this.spin, this.lift];
+    const springs = [this.tiltX, this.tiltY, this.run, this.lift];
     const lifting = !this.lift.resting;
     for (const s of springs) s.step(dt);
     if (lifting) this.placeSeats();
@@ -439,13 +427,18 @@ export class Journey {
     const tiltY = this.tiltY.value;
     const [hero, hall, printed, code, door] = (["hero", "seats", "print", "code", "door"] as const).map((name) => this.box(name, canvas));
 
-    // The logo.
-    const away = clamp(hero.y / tall, 0, 1.2);
-    const size = Math.min(hero.width / 520, hero.height / 440);
-    this.pair.visible = hero.y < tall;
-    this.pair.position.set(hero.x, hero.y, 60);
-    this.pair.scale.setScalar(size);
-    this.pair.rotation.set(tiltX * 0.8 + (this.calm ? 0 : away * 0.9), -0.22 + tiltY + this.spin.value + (this.calm ? 0 : away * 1.1), 0);
+    // The strip of tickets. It runs on while you scroll away from it.
+    const first = this.slots.hero.closest('[role="region"]')!.getBoundingClientRect();
+    const away = this.calm ? 0 : clamp((canvas.top - first.top) / tall, 0, 1.2);
+    const size = Math.min(hero.width / COIL.width, hero.height / COIL.height);
+    const { group: strip } = this.strip;
+    strip.visible = first.bottom > canvas.top;
+    this.cut(this.stripFloor, canvas.top + tall / 2 - first.bottom, 1);
+    // It stands on the foot of the sheet, and dips a little below it.
+    strip.position.set(hero.x, hero.y - (hero.height - COIL.height * size) / 2 - 22 * size, -RISEN * size);
+    strip.scale.setScalar(size);
+    strip.rotation.set(0.13 + tiltX * 0.3, -0.1 + tiltY * 0.35, -0.07);
+    this.strip.run(this.run.value + away * 1.6);
 
     // The hall lies back like a floor seen from the balcony.
     this.hall.visible = Math.abs(hall.y) < tall / 2 + hall.height;

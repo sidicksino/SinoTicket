@@ -70,6 +70,7 @@ Only Clerk users whose `publicMetadata.role` is `Admin`. The dashboard waits unt
 
 - **Two routers.** The dashboard has its own router with `basename="/admin"`, so `/events` inside it means `/admin/events`. A link from the site to the dashboard, or back, is a plain `<a>`. Old addresses such as `/events` are sent on to `/admin/events`.
 - **3D.** `three/journey.ts` draws on one canvas that stays in place while the sections scroll under it. One unit is one CSS pixel, so objects stand where the page keeps room for them. It loads after the page. Without WebGL there are pictures instead, and with "reduce motion" nothing swings.
+- **The strip of tickets** at the top is `three/strip.ts`. The paper stands still and the print runs along it. Its events are the examples from `film/words.ts`. After a visible change to it, renew the picture for browsers without 3D: `assets/3d/hero/strip.webp`, the canvas alone at 1440 × 900 on a transparent ground.
 - **What's on** shows the real upcoming events from Convex, without an account.
 - **Store buttons** appear when you fill in `STORES` in `lib/places.ts`. Until then the page says that the app is a test version and offers an e-mail address.
 - **The film** (`film/`) plays in the page and can be saved as a video with `npm run film`. That needs Chrome; Remotion downloads its own the first time. Remotion is free for individuals and companies of up to three people; a larger company needs a [licence](https://remotion.dev/license).
