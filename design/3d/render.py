@@ -200,7 +200,43 @@ def icon():
         save(name)
 
 
-JOBS = {"hero": hero, "printer": printer, "icon": icon, "arch": arch, "row": row, "tear": tear, "roll": roll, "megaphone": megaphone, "seats": seats, "stage": stage,
+EVENTS = {                                              # paper, photograph, part of it left out at the top, turn
+    "concert": ("rose", "guitar", 0.13, -10), "match": ("pelouse", "kick", 0.30, 0), "festival": ("soleil", "dancer", 0.10, 10),
+}
+
+
+def tickets():
+    """The tickets in the pocket of the sign-in page. Their words are the same in French and in English."""
+    for name, (colour, photo, skip, turn) in EVENTS.items():
+        start(860, 1430, samples=160)
+        ob = T.event(PAPER[colour], name.upper(), photo, skip)
+        ob.rotation_euler = (math.radians(83), 0, math.radians(turn))
+        studio()
+        camera((0, -30, 0), (0, 0, 0), lens=150)
+        save(f"ticket-{name}")
+
+
+def member_pass():
+    """Seen from straight in front, so that the app can print on it. pass.json says where the card lies in the picture."""
+    s = start(1320, 2000, samples=160)
+    ob = O.member_pass()
+    ob.rotation_euler = (math.radians(90), 0, 0)
+    studio()
+    area("low", (1.5, -7, -6), size=6, power=210)       # keeps the paper yellow down to the lower edge
+    w, h = O.PASS
+    wide = w * 1.1
+    tall = wide * 2000 / 1320
+    middle = -h / 2 - w * 0.06 + tall / 2
+    cam = camera((0, -30, middle), (0, 0, middle), ortho=max(wide, tall))
+    bpy.context.view_layer.update()
+    a = world_to_camera_view(s, cam, Vector((-w / 2, 0, h / 2)))
+    b = world_to_camera_view(s, cam, Vector((w / 2, 0, -h / 2)))
+    with open(os.path.join(OUT, "pass.json"), "w") as f:
+        json.dump({"left": a.x, "top": 1 - a.y, "right": b.x, "bottom": 1 - b.y}, f)
+    save("pass")
+
+
+JOBS = {"tickets": tickets, "pass": member_pass, "hero": hero, "printer": printer, "icon": icon, "arch": arch, "row": row, "tear": tear, "roll": roll, "megaphone": megaphone, "seats": seats, "stage": stage,
         **{f"cat-{k}": category(k) for k in CATEGORY}}
 
 if __name__ == "__main__":

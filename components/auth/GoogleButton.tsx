@@ -1,18 +1,24 @@
 import { Holes } from "@/components/ui/Holes";
 import { Press } from "@/components/ui/Press";
 import { Txt } from "@/components/ui/Txt";
-import { INK, radius } from "@/theme/tokens";
+import { useTheme } from "@/context/ThemeContext";
+import { radius } from "@/theme/tokens";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
-/** Google asks for its own colours on a plain white button. */
+/** Google's own colours for its button, by day and by night: https://developers.google.com/identity/branding-guidelines */
+const DAY = { back: "#FFFFFF", edge: "#747775", words: "#1F1F1F" };
+const NIGHT = { back: "#131314", edge: "#8E918F", words: "#E3E3E3" };
+
+/** The other way in, one tap long. */
 export function GoogleButton({ onPress, loading, disabled }: { onPress: () => void; loading?: boolean; disabled?: boolean }) {
   const { t } = useTranslation();
+  const look = useTheme().isDark ? NIGHT : DAY;
   return (
-    <Press onPress={onPress} disabled={disabled || loading} accessibilityLabel={t("auth.google")} accessibilityState={{ disabled: !!disabled, busy: !!loading }} style={[styles.box, disabled && { opacity: 0.5 }]}>
+    <Press onPress={onPress} disabled={disabled || loading} accessibilityLabel={t("auth.google")} accessibilityState={{ disabled: !!disabled, busy: !!loading }} style={[styles.box, { backgroundColor: look.back, borderColor: look.edge }, disabled && { opacity: 0.5 }]}>
       {loading ? (
-        <Holes color={INK} />
+        <Holes color={look.words} />
       ) : (
         <>
           <Svg width={20} height={20} viewBox="0 0 48 48">
@@ -21,7 +27,7 @@ export function GoogleButton({ onPress, loading, disabled }: { onPress: () => vo
             <Path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
             <Path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
           </Svg>
-          <Txt weight="semi" color={INK} numberOfLines={1}>{t("auth.google")}</Txt>
+          <Txt weight="semi" color={look.words} numberOfLines={1}>{t("auth.google")}</Txt>
         </>
       )}
     </Press>
@@ -29,5 +35,5 @@ export function GoogleButton({ onPress, loading, disabled }: { onPress: () => vo
 }
 
 const styles = StyleSheet.create({
-  box: { minHeight: 56, flexDirection: "row", gap: 11, alignItems: "center", justifyContent: "center", borderRadius: radius.control, borderCurve: "continuous", backgroundColor: "#FFFFFF" },
+  box: { minHeight: 56, flexDirection: "row", gap: 11, alignItems: "center", justifyContent: "center", borderRadius: radius.control, borderCurve: "continuous", borderWidth: 1 },
 });

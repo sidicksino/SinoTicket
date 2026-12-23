@@ -1,7 +1,7 @@
-import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
-import { Field } from "@/components/ui/Field";
-import { FormPage } from "@/components/ui/FormPage";
+import { AccountPage, type Stage } from "@/components/auth/AccountPage";
+import { HangingPass } from "@/components/auth/HangingPass";
+import { Slip, SlipLine } from "@/components/auth/Slip";
+import { Button, TextLink } from "@/components/ui/Button";
 import { Note } from "@/components/ui/States";
 import { inTime } from "@/lib/clerkError";
 import { api, useApiMutation, useLiveQuery } from "@/lib/convex";
@@ -9,9 +9,9 @@ import { good, wrong } from "@/lib/haptics";
 import { useUser } from "@clerk/expo";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import type { TextInput } from "react-native";
 
 export default function PersonalInfo() {
   const { t } = useTranslation();
@@ -25,7 +25,10 @@ export default function PersonalInfo() {
   const stored = { name: me?.name || user?.fullName || "", phone: me?.phone_number ?? "" };
   const name = typed.name ?? stored.name;
   const phone = typed.phone ?? stored.phone;
-  const [photo, setPhoto] = useState<string | null>(null);
+  const email = user?.primaryEmailAddress?.emailAddress ?? me?.email ?? "";
+  /** A new one: where it lies on the phone, and what is sent. */
+  const [photo, setPhoto] = useState<{ uri: string; file: string } | null>(null);
+  const phoneField = useRef<TextInput>(null);
   const [problem, setProblem] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -34,7 +37,7 @@ export default function PersonalInfo() {
   const choose = async () => {
     const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.7, base64: true });
     const image = picked.assets?.[0];
-    if (image?.base64) setPhoto(`data:${image.mimeType ?? "image/jpeg"};base64,${image.base64}`);
+    if (image?.base64) setPhoto({ uri: image.uri, file: `data:${image.mimeType ?? "image/jpeg"};base64,${image.base64}` });
   };
 
   /** Name and photo belong to the account; our own copy follows. */
@@ -44,7 +47,7 @@ export default function PersonalInfo() {
       await user.update({ firstName, lastName: rest.join(" ") });
     }
     if (user && photo) {
-      await user.setProfileImage({ file: photo });
+      await user.setProfileImage({ file: photo.file });
       await user.reload();
     }
     await saveUser({ name: full, phone_number: phone.trim(), ...(user && photo ? { profile_photo: user.imageUrl } : {}) });
@@ -70,45 +73,46 @@ export default function PersonalInfo() {
     }
   };
 
+  const scene = (stage: Stage) => <HangingPass there stage={stage} name={name} email={email} photo={photo?.uri ?? (user?.hasImage ? user.imageUrl : null)} />;
+
   return (
-    <FormPage title={t("details.title")} footer={<Button label={t("details.save")} onPress={save} loading={saving} disabled={!changed} />}>
-      <View style={styles.photo}>
-        <Avatar uri={photo ?? (user?.hasImage ? user.imageUrl : null)} name={name} size={76} />
-        <Button label={t("details.photo")} icon="camera" kind="quiet" small onPress={choose} />
-      </View>
-      <Field
-        label={t("details.name")}
-        icon="user"
-        value={name}
-        onChangeText={(value) => {
-          setTyped({ ...typed, name: value });
-          setProblem(undefined);
-        }}
-        error={problem}
-        autoCapitalize="words"
-        autoComplete="name"
-        textContentType="name"
-      />
-      <Field
-        label={t("details.phone")}
-        icon="phone"
-        value={phone}
-        onChangeText={(value) => setTyped({ ...typed, phone: value })}
-        placeholder={t("details.phonePlaceholder")}
-        keyboardType="phone-pad"
-        autoComplete="tel"
-        textContentType="telephoneNumber"
-      />
-      <Field label={t("details.email")} icon="lock" hint={t("details.emailHint")} value={user?.primaryEmailAddress?.emailAddress ?? me?.email ?? ""} editable={false} />
+    <AccountPage title={t("details.title")} scene={scene}>
+      <Slip>
+        <SlipLine
+          label={t("details.name")}
+          value={name}
+          onChangeText={(value) => {
+            setTyped({ ...typed, name: value });
+            setProblem(undefined);
+          }}
+          error={problem}
+          autoCapitalize="words"
+          autoCorrect={false}
+          autoComplete="name"
+          textContentType="name"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => phoneField.current?.focus()}
+        />
+        <SlipLine
+          ref={phoneField}
+          label={t("details.phone")}
+          value={phone}
+          onChangeText={(value) => setTyped({ ...typed, phone: value })}
+          placeholder={t("details.phonePlaceholder")}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          textContentType="telephoneNumber"
+        />
+        <SlipLine label={t("details.email")} value={email} editable={false} accessibilityHint={t("details.emailHint")} />
+      </Slip>
+      <TextLink label={t("details.photo")} onPress={choose} style={{ alignSelf: "flex-end" }} />
       {failed && (
         <Note icon="alert" tone="bad">
           {t("details.failedText")}
         </Note>
       )}
-    </FormPage>
+      <Button label={t("details.save")} onPress={save} loading={saving} disabled={!changed} />
+    </AccountPage>
   );
 }
-
-const styles = StyleSheet.create({
-  photo: { flexDirection: "row", alignItems: "center", gap: 16 },
-});

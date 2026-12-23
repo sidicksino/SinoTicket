@@ -1,7 +1,9 @@
-import { FormPage } from "@/components/ui/FormPage";
+import { AccountPage, type Stage } from "@/components/auth/AccountPage";
 import { CodeStep } from "@/components/auth/CodeStep";
+import { EmailLine, PASSWORD_LENGTH, PasswordLine } from "@/components/auth/Lines";
+import { Slip } from "@/components/auth/Slip";
+import { Tickets } from "@/components/auth/Tickets";
 import { Button } from "@/components/ui/Button";
-import { Field } from "@/components/ui/Field";
 import { Note } from "@/components/ui/States";
 import { useSteps } from "@/hooks/useSteps";
 import { emailProblem, explain } from "@/lib/clerkError";
@@ -21,8 +23,9 @@ export default function ForgotPassword() {
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState(params.email ?? "");
   const [password, setPassword] = useState("");
+  const [done, setDone] = useState(false);
   const { run, fail, clear, at, busy } = useSteps();
-  const address = email.trim().toLowerCase();
+  const [address, setAddress] = useState("");
 
   const sendTrustCode = async () => {
     const { error } = await signIn.mfa.sendEmailCode();
@@ -34,6 +37,7 @@ export default function ForgotPassword() {
     const status = signIn.status as string;
     if (status === "needs_client_trust" || status === "needs_second_factor") return sendTrustCode();
     if (status !== "complete") return { text: t("auth.error.incomplete") };
+    setDone(true);
     const { error } = await signIn.finalize();
     if (error) return explain(error, t);
   };
@@ -44,11 +48,13 @@ export default function ForgotPassword() {
     setStep("code");
   };
 
-  const sendCode = () => {
-    const wrongEmail = emailProblem(address, t);
+  const sendCode = (typed = email) => {
+    const to = typed.trim().toLowerCase();
+    const wrongEmail = emailProblem(to, t);
     if (wrongEmail) return fail({ field: "email", text: wrongEmail });
+    setAddress(to);
     return run(async () => {
-      const { error } = await signIn.create({ identifier: address });
+      const { error } = await signIn.create({ identifier: to });
       return error ? explain(error, t) : sendResetCode();
     });
   };
@@ -60,10 +66,10 @@ export default function ForgotPassword() {
       setStep("password");
     });
 
-  const savePassword = () => {
-    if (password.length < 8) return fail({ field: "password", text: t("auth.error.passwordShort") });
+  const savePassword = (secret = password) => {
+    if (secret.length < PASSWORD_LENGTH) return fail({ field: "password", text: t("auth.error.passwordShort") });
     return run(async () => {
-      const { error } = await signIn.resetPasswordEmailCode.submitPassword({ password });
+      const { error } = await signIn.resetPasswordEmailCode.submitPassword({ password: secret });
       return error ? explain(error, t) : proceed();
     });
   };
@@ -79,63 +85,37 @@ export default function ForgotPassword() {
     setStep("email");
   };
 
+  const edit = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    clear();
+  };
+  const scene = (stage: Stage) => <Tickets stage={stage} done={done} />;
+
   if (step === "code" || step === "trust")
     return (
-      <FormPage title={t("auth.codeTitle")} text={t(step === "trust" ? "auth.trustText" : "auth.codeText", { email: address })} onBack={restart}>
+      <AccountPage title={t("auth.codeTitle")} text={t(step === "trust" ? "auth.trustText" : "auth.codeText", { email: address })} keepTitle scene={scene} onBack={restart}>
         <CodeStep key={step} onSubmit={step === "trust" ? trust : verify} onResend={() => run(step === "trust" ? sendTrustCode : sendResetCode)} onChange={clear} busy={busy} error={at("code")} problem={at()} />
-      </FormPage>
+      </AccountPage>
     );
 
   if (step === "password")
     return (
-      <FormPage title={t("auth.newPasswordTitle")} text={t("auth.newPasswordText")} onBack={restart}>
-        <Field
-          label={t("auth.newPassword")}
-          icon="lock"
-          secret
-          autoFocus
-          hint={t("auth.passwordHint")}
-          value={password}
-          onChangeText={(value) => {
-            setPassword(value);
-            clear();
-          }}
-          error={at("password")}
-          autoCapitalize="none"
-          autoComplete="new-password"
-          textContentType="newPassword"
-          passwordRules="minlength: 8;"
-          returnKeyType="go"
-          onSubmitEditing={savePassword}
-        />
+      <AccountPage title={t("auth.newPasswordTitle")} keepTitle scene={scene} onBack={restart}>
+        <Slip>
+          <PasswordLine fresh autoFocus value={password} onChangeText={edit(setPassword)} error={at("password")} onSubmit={savePassword} />
+        </Slip>
         {at() && <Note icon="alert" tone="bad">{at()!}</Note>}
-        <Button label={t("auth.setPassword")} onPress={savePassword} loading={busy} />
-      </FormPage>
+        <Button label={t("auth.setPassword")} onPress={() => savePassword()} loading={busy} />
+      </AccountPage>
     );
 
   return (
-    <FormPage title={t("auth.forgotTitle")} text={t("auth.forgotText")}>
-      <Field
-        label={t("auth.email")}
-        icon="mail"
-        placeholder={t("auth.emailPlaceholder")}
-        value={email}
-        onChangeText={(value) => {
-          setEmail(value);
-          clear();
-        }}
-        error={at("email")}
-        autoFocus={!params.email}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="email"
-        textContentType="username"
-        returnKeyType="send"
-        onSubmitEditing={sendCode}
-      />
+    <AccountPage title={t("auth.forgotTitle")} text={t("auth.forgotText")} keepTitle scene={scene}>
+      <Slip>
+        <EmailLine value={email} onChangeText={edit(setEmail)} error={at("email")} autoFocus={!params.email} returnKeyType="send" onSubmit={sendCode} />
+      </Slip>
       {at() && <Note icon="alert" tone="bad">{at()!}</Note>}
-      <Button label={t("auth.sendCode")} onPress={sendCode} loading={busy} />
-    </FormPage>
+      <Button label={t("auth.sendCode")} onPress={() => sendCode()} loading={busy} />
+    </AccountPage>
   );
 }

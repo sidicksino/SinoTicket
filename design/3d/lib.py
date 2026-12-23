@@ -207,6 +207,20 @@ def printed(name="ink"):
     return m
 
 
+def ink_picture(ink, name="photo"):
+    """A photograph printed in ink. `ink` is a numpy array from 0 (bare paper) to 1, the first row at the top."""
+    h, w = ink.shape
+    image = bpy.data.images.new(name, w, h, float_buffer=True)
+    image.colorspace_settings.name = "Non-Color"
+    image.pixels.foreach_set(ink[::-1, :, None].repeat(4, 2).astype("float32").ravel())
+    m = printed(name)
+    nt = m.node_tree
+    picture = nt.nodes.new("ShaderNodeTexImage")
+    picture.image = image
+    nt.links.new(picture.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Alpha"])
+    return m
+
+
 def gloss(name, colour, rough=0.22, metal=0.0, coat=0.5):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -216,6 +230,38 @@ def gloss(name, colour, rough=0.22, metal=0.0, coat=0.5):
     b.inputs["Metallic"].default_value = metal
     b.inputs["Coat Weight"].default_value = coat
     b.inputs["Coat Roughness"].default_value = 0.08
+    return m
+
+
+def chrome(name="chrome"):
+    """
+    Bright steel for small parts. There is no room around our objects that it could mirror, so it is painted
+    the way an illustrator does it: light from above, a dark horizon, a pale floor.
+    """
+    m = gloss(name, "#0A0A0C", rough=0.18, metal=0.0, coat=0.6)
+    nt = m.node_tree
+    normal = nt.nodes.new("ShaderNodeNewGeometry")
+    split = nt.nodes.new("ShaderNodeSeparateXYZ")
+    lean = nt.nodes.new("ShaderNodeMath")
+    lean.operation = "MULTIPLY_ADD"
+    lean.inputs[1].default_value, lean.inputs[2].default_value = -0.55, 0.0
+    add = nt.nodes.new("ShaderNodeMath")
+    unit = nt.nodes.new("ShaderNodeMapRange")
+    unit.inputs["From Min"].default_value, unit.inputs["From Max"].default_value = -1.1, 1.1
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements.remove(ramp.color_ramp.elements[1])
+    for at, colour in ((0.0, "#8D93A3"), (0.3, "#DDE1EA"), (0.44, "#5C606C"), (0.52, "#3B3E47"), (0.6, "#F5F7FB"), (0.8, "#C3C8D3"), (1.0, "#FFFFFF")):
+        e = ramp.color_ramp.elements[0] if at == 0 else ramp.color_ramp.elements.new(at)
+        e.color = (*linear(colour), 1)
+    b = nt.nodes["Principled BSDF"]
+    nt.links.new(normal.outputs["Normal"], split.inputs[0])
+    nt.links.new(split.outputs["X"], lean.inputs[0])
+    nt.links.new(split.outputs["Z"], add.inputs[0])
+    nt.links.new(lean.outputs[0], add.inputs[1])
+    nt.links.new(add.outputs[0], unit.inputs["Value"])
+    nt.links.new(unit.outputs[0], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], b.inputs["Emission Color"])
+    b.inputs["Emission Strength"].default_value = 0.92
     return m
 
 

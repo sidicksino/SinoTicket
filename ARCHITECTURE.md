@@ -105,7 +105,7 @@ SinoTicket/
 ├── components/
 │   ├── ui/                     # Building blocks: text, buttons, fields, posters, prints, 3D
 │   ├── auth/  event/  home/  profile/  seats/  ticket/
-│   └── Intro.tsx  LoadingScreen.tsx  ErrorBoundary.tsx  UserSync.tsx
+│   └── PassCard.tsx  Intro.tsx  LoadingScreen.tsx  ErrorBoundary.tsx  UserSync.tsx
 ├── theme/                      # Colours, type sizes, poster setting, the shape of a ticket
 ├── context/                    # ThemeContext, OnlineContext
 ├── hooks/                      # Google sign-in, push notifications, tilt, screen brightness…
@@ -114,6 +114,7 @@ SinoTicket/
 ├── languages/                  # Permission texts of the phone, in both languages
 ├── assets/                     # 3d/ (rendered objects), prints/ (stand-in photographs), fonts/, icons/
 ├── design/                     # The scripts that make those assets. See docs/DESIGN.md
+├── scripts/iphone.mjs          # `npm run iphone`: puts the app on your own iPhone
 ├── convex/
 │   ├── schema.ts               # Tables + indexes
 │   ├── auth.config.ts          # Clerk as the JWT issuer
@@ -297,14 +298,26 @@ The building blocks are in `components/ui/`:
 
 | Component | Purpose |
 |---|---|
-| `Screen`, `TopBar`, `FormPage` | The frame of a page. `FormPage` fits a whole form on a small phone |
+| `Screen`, `TopBar` | The frame of a page |
 | `Txt`, `PosterTitle`, `PosterText` | Text, and titles set like a poster: every line fills the width |
 | `Press`, `Button`, `TextLink`, `RoundButton`, `TicketButton` | Everything you can press. `TicketButton` is the one that buys |
-| `Field`, `CodeField`, `Segments`, `Rows` | Forms and settings |
+| `CodeField`, `Segments`, `Rows` | The code from an e-mail, and settings |
 | `Print`, `Picture`, `Spin3D` | Photographs in one ink, 3D objects, and 3D objects that turn |
 | `Nothing`, `Failed`, `Note`, `Bone`, `Holes` | Empty, gone wrong, notice, loading |
 
 The others live in the folder of the page they belong to: `components/ticket/`, `seats/`, `event/`, `home/`, `auth/`, `profile/`.
+
+All forms are made of the same parts, in `components/auth/`:
+
+| Component | Purpose |
+|---|---|
+| `AccountPage` | The frame: an object on blue, and a sheet with the form that rises with the keyboard and fits on small phones |
+| `Slip`, `SlipLine` | The form: one card with a line for every answer |
+| `Tickets`, `HangingPass` | The objects above the form |
+| `Lines` | The address and password lines, with their checks |
+| `CodeStep`, `Choices`, `GoogleButton` | The step with the code from the e-mail, and the other ways in |
+
+`PassCard` is the member's pass with your name and photo. The profile, sign-up and the personal details show the same one.
 
 ### 4.7 Native Tab Bar
 

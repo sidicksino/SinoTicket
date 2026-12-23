@@ -44,7 +44,7 @@ The app is available in **English and French** and supports **light and dark mod
 - **Works without a network:** saved events and tickets open offline, because reception at the door is often bad.
 - **History:** every event you went to stays as a torn ticket.
 - **Notifications:** an inbox in the app, and a push notification that opens the new ticket.
-- **Accounts:** email or Google sign-in, profile photo, phone number, language, and theme.
+- **Accounts:** email or Google sign-in, and a pass with your own name and photo. The language and the theme are up to you.
 
 ### For organizers (admins)
 - **Ticket scanner:** scan a QR code at the door. The whole screen says whether to let the person in, and the ticket can't be used twice.
@@ -56,21 +56,23 @@ The app is available in **English and French** and supports **light and dark mod
 
 ## Screenshots
 
-| Welcome | Home | Event |
+| Welcome | Sign in | Create an account |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/welcome.webp" alt="Welcome page" width="220" /> | <img src="docs/screenshots/home.webp" alt="Home with a deck of posters" width="220" /> | <img src="docs/screenshots/event.webp" alt="Event page" width="220" /> |
-| **Seat map** | **Checkout** | **Ticket printed** |
-| <img src="docs/screenshots/seats.webp" alt="Live seat map in front of a 3D stage" width="220" /> | <img src="docs/screenshots/checkout.webp" alt="Checkout with a countdown" width="220" /> | <img src="docs/screenshots/printed.webp" alt="The ticket comes out of a printer" width="220" /> |
-| **Wallet** | **QR code** | **History** |
-| <img src="docs/screenshots/wallet.webp" alt="Ticket in the wallet" width="220" /> | <img src="docs/screenshots/code.webp" alt="Back of the ticket with its QR code" width="220" /> | <img src="docs/screenshots/history.webp" alt="Torn tickets of past events" width="220" /> |
-| **Scanner** | **Profile** | **Dark mode** |
-| <img src="docs/screenshots/scanner.webp" alt="Scanner saying welcome" width="220" /> | <img src="docs/screenshots/profile.webp" alt="Profile as a pass on a lanyard" width="220" /> | <img src="docs/screenshots/home-dark.webp" alt="Home in dark mode" width="220" /> |
+| <img src="docs/screenshots/welcome.webp" alt="Welcome page" width="220" /> | <img src="docs/screenshots/sign-in.webp" alt="Sign-in page with three tickets" width="220" /> | <img src="docs/screenshots/sign-up.webp" alt="Sign-up page: your name is printed on your pass while you type" width="220" /> |
+| **Home** | **Event** | **Seat map** |
+| <img src="docs/screenshots/home.webp" alt="Home with a deck of posters" width="220" /> | <img src="docs/screenshots/event.webp" alt="Event page" width="220" /> | <img src="docs/screenshots/seats.webp" alt="Live seat map in front of a 3D stage" width="220" /> |
+| **Checkout** | **Ticket printed** | **Wallet** |
+| <img src="docs/screenshots/checkout.webp" alt="Checkout with a countdown" width="220" /> | <img src="docs/screenshots/printed.webp" alt="The ticket comes out of a printer" width="220" /> | <img src="docs/screenshots/wallet.webp" alt="Ticket in the wallet" width="220" /> |
+| **QR code** | **History** | **Scanner** |
+| <img src="docs/screenshots/code.webp" alt="Back of the ticket with its QR code" width="220" /> | <img src="docs/screenshots/history.webp" alt="Torn tickets of past events" width="220" /> | <img src="docs/screenshots/scanner.webp" alt="Scanner saying welcome" width="220" /> |
+| **Profile** | **Personal details** | **Dark mode** |
+| <img src="docs/screenshots/profile.webp" alt="Profile as a pass on a lanyard" width="220" /> | <img src="docs/screenshots/details.webp" alt="Personal details with the pass above the form" width="220" /> | <img src="docs/screenshots/home-dark.webp" alt="Home in dark mode" width="220" /> |
 
 The pictures show sample data.
 
 ## Design
 
-**The ticket is a real thing.** Every event is printed in one black ink on coloured paper, and every kind of event has its own paper. Titles are set like a wood-type poster: each line fills the width. The tickets, the stage, the seats and the printer are 3D models, rendered in Blender by the scripts in [`design/`](design).
+**The ticket is a real thing.** Every event is printed in one black ink on coloured paper, and every kind of event has its own paper. Titles are set like a wood-type poster: each line fills the width. The tickets, your pass, the stage, the seats and the printer are 3D models, rendered in Blender by the scripts in [`design/`](design).
 
 The rules, and how to extend them, are in **[docs/DESIGN.md](docs/DESIGN.md)**.
 
@@ -176,6 +178,20 @@ npx expo start --dev-client
 
 The app always looks for this server on port 8081. If another project is using that port, stop it first, or the app will open the other project's code.
 
+#### On your own iPhone
+
+Connect the iPhone with a cable, then:
+
+```bash
+npm run iphone
+```
+
+This puts the finished app on the phone. It needs no server on your computer. A free Apple account is enough, with two limits: no push notifications, and after 7 days the app has to be installed again.
+
+The first time, the phone needs two switches: **Developer Mode** (Settings → Privacy & Security), and **trust** for your certificate (Settings → General → VPN & Device Management).
+
+Expo Go cannot open this project: it only runs projects of its own SDK version.
+
 ### 5. Admin dashboard (optional)
 
 Create `admin-dashboard/.env`:
@@ -214,6 +230,7 @@ SinoTicket/
 ├── i18n/, languages/    # English / French texts
 ├── assets/              # Rendered 3D pictures, stand-in photographs, fonts, icons
 ├── design/              # The scripts that make those assets
+├── scripts/             # Puts the app on your own iPhone
 ├── convex/              # Backend: schema + server functions
 │   ├── schema.ts        #   tables and indexes
 │   ├── reservations.ts  #   15-minute seat holds

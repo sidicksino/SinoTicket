@@ -4,7 +4,7 @@ import { Note } from "@/components/ui/States";
 import { Txt } from "@/components/ui/Txt";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 const WAIT = 30;
 
@@ -15,7 +15,7 @@ type Props = {
   onResend: () => Promise<boolean>;
   onChange?: () => void;
   busy: boolean;
-  /** Under the cells. */
+  /** About the digits. */
   error?: string;
   /** About the whole step. */
   problem?: string;
@@ -46,7 +46,7 @@ export function CodeStep({ onSubmit, onResend, onChange, busy, error, problem }:
   };
 
   return (
-    <View style={{ gap: 18 }}>
+    <View style={{ gap: 14 }}>
       <CodeField
         label={t("auth.code")}
         value={code}
@@ -57,17 +57,30 @@ export function CodeStep({ onSubmit, onResend, onChange, busy, error, problem }:
         }}
         onFilled={(value) => !busy && onSubmit(value)}
       />
+      {/* Above the button, because the keyboard covers what is below it. One line for both, so nothing moves. */}
+      <View style={styles.below}>
+        {error && (
+          <Txt size="small" weight="semi" tone="bad" accessibilityLiveRegion="polite">
+            {error}
+          </Txt>
+        )}
+        <View style={styles.right}>
+          {wait > 0 ? (
+            <Txt size="small" tone="soft" accessibilityLiveRegion={justSent ? "polite" : "none"}>
+              {justSent ? t("auth.resent") : t("auth.resendIn", { seconds: wait })}
+            </Txt>
+          ) : (
+            <TextLink label={t("auth.resend")} onPress={resend} disabled={busy} />
+          )}
+        </View>
+      </View>
       {problem && <Note icon="alert" tone="bad">{problem}</Note>}
       <Button label={t("auth.verify")} onPress={() => onSubmit(code)} loading={busy} disabled={code.length < 6} />
-      <View style={{ minHeight: 24, alignItems: "center", justifyContent: "center" }}>
-        {wait > 0 ? (
-          <Txt size="small" align="center" accessibilityLiveRegion={justSent ? "polite" : "none"}>
-            {justSent ? t("auth.resent") : t("auth.resendIn", { seconds: wait })}
-          </Txt>
-        ) : (
-          <TextLink label={t("auth.resend")} onPress={resend} disabled={busy} />
-        )}
-      </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  below: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, minHeight: 24, marginHorizontal: 2 },
+  right: { marginLeft: "auto" },
+});
