@@ -13,6 +13,7 @@ import { useTitle, useTranslation } from "./i18n";
 import { api, convex } from "./lib/api";
 import { useLate, useLive } from "./lib/live";
 import { MeContext, type Me } from "./lib/me";
+import { ADMIN } from "./lib/places";
 import DashboardHome from "./pages/DashboardHome";
 import EventsManager from "./pages/EventsManager";
 import LoginScreen from "./pages/LoginScreen";
@@ -33,7 +34,7 @@ const isAdmin = (role: unknown) => String(role ?? "").toLowerCase() === "admin";
 /** The dashboard: everything behind the sign-in. Loaded only when one of its pages is opened. */
 export default function App() {
   return (
-    <ClerkProvider publishableKey={PUBLISHABLE_KEY} afterSignOutUrl="/" signInUrl="/" signUpUrl="/">
+    <ClerkProvider publishableKey={PUBLISHABLE_KEY} afterSignOutUrl={ADMIN} signInUrl={ADMIN} signUpUrl={ADMIN}>
       <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
         <Gate>
           <Routes>
@@ -85,7 +86,7 @@ function Gate({ children }: { children: ReactNode }) {
           element={
             <>
               <Splash />
-              <AuthenticateWithRedirectCallback signInUrl="/" signUpUrl="/" signInFallbackRedirectUrl="/" signUpFallbackRedirectUrl="/" transferable={false} />
+              <AuthenticateWithRedirectCallback signInUrl={ADMIN} signUpUrl={ADMIN} signInFallbackRedirectUrl={ADMIN} signUpFallbackRedirectUrl={ADMIN} transferable={false} />
             </>
           }
         />

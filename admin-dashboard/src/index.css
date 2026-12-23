@@ -1,21 +1,6 @@
 @import "tailwindcss";
+@import "./fonts.css";
 
-/* Anybody 900 in eleven widths (brand/poster.ts chooses) and Instrument Sans. Licences beside the files. */
-@font-face { font-family: "Poster-50"; src: url("./assets/fonts/Poster-50.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Poster-58"; src: url("./assets/fonts/Poster-58.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Poster-66"; src: url("./assets/fonts/Poster-66.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Poster-75"; src: url("./assets/fonts/Poster-75.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Poster-85"; src: url("./assets/fonts/Poster-85.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Poster-95"; src: url("./assets/fonts/Poster-95.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Poster-105"; src: url("./assets/fonts/Poster-105.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Poster-116"; src: url("./assets/fonts/Poster-116.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Poster-128"; src: url("./assets/fonts/Poster-128.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Poster-139"; src: url("./assets/fonts/Poster-139.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Poster-150"; src: url("./assets/fonts/Poster-150.woff2") format("woff2"); font-display: block; }
-@font-face { font-family: "Instrument Sans"; font-weight: 400; src: url("./assets/fonts/InstrumentSans-400.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Instrument Sans"; font-weight: 500; src: url("./assets/fonts/InstrumentSans-500.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Instrument Sans"; font-weight: 600; src: url("./assets/fonts/InstrumentSans-600.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Instrument Sans"; font-weight: 700; src: url("./assets/fonts/InstrumentSans-700.woff2") format("woff2"); font-display: swap; }
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -62,7 +47,9 @@
   --text-xl--line-height: 1.625rem;
 }
 
-:root {
+/* .in-day: a neutral sheet on coloured paper gets its own colours back. */
+:root,
+.in-day {
   --ink: #16141a;
   --ground: #ecedf0;
   --panel: #ffffff;
@@ -122,7 +109,8 @@
   color-scheme: light;
 }
 .on-paper,
-.in-house {
+.in-house,
+.in-day {
   color: var(--text);
 }
 

@@ -7,6 +7,8 @@ import { PosterTitle } from "@/components/ui/PosterTitle";
 import { Screen } from "@/components/ui/Screen";
 import { Txt } from "@/components/ui/Txt";
 import { useEvent } from "@/hooks/useEvent";
+import { api, useLiveQuery } from "@/lib/convex";
+import { sectionOf } from "@/lib/events";
 import { seatsOnStub } from "@/lib/format";
 import { layoutPoster } from "@/theme/poster";
 import { GUTTER, paperOf } from "@/theme/tokens";
@@ -21,8 +23,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 const FOOT = 150;
 
 export default function Success() {
-  const params = useLocalSearchParams<{ event_id: string; category_id: string; seat_numbers: string; count: string }>();
+  const params = useLocalSearchParams<{ event_id: string; ticket_id: string; category_id: string; seat_numbers: string; count: string }>();
   const { event, loading } = useEvent(params.event_id);
+  const tickets = useLiveQuery(api.tickets.mine, {}, { authenticated: true, cacheKey: "active_tickets" }).data?.tickets;
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -44,6 +47,8 @@ export default function Success() {
   const bottom = FOOT + Math.max(insets.bottom, 14);
   const ticketHeight = Math.min(490, height - above - bottom + GRIP);
   const ticketWidth = Math.min(printer * 0.84, ticketHeight * 0.8);
+  // The same words as on the ticket in the wallet.
+  const ticket = tickets?.find((one) => one._id === params.ticket_id);
   const kind = event?.ticket_categories.find((k) => k.category_id === params.category_id);
 
   return (
@@ -65,7 +70,7 @@ export default function Success() {
             }}
             onTorn={wallet}
           >
-            <TicketFront event={event} section={kind?.name ?? ""} seat={seatsOnStub(params.seat_numbers ?? "", count)} seats={count} width={ticketWidth} height={ticketHeight} lead={GRIP - 4} />
+            <TicketFront event={event} section={ticket ? sectionOf(ticket, t) : (kind?.name ?? "")} seat={seatsOnStub(params.seat_numbers ?? "", count)} seats={count} width={ticketWidth} height={ticketHeight} lead={GRIP - 4} />
           </PrintOut>
         )}
       </View>

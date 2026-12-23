@@ -2,7 +2,7 @@ import { ratio, splashFit } from "@/assets/3d";
 import { Spin3D, loadTurn } from "@/components/ui/Spin3D";
 import { hideNativeSplash } from "@/lib/splash";
 import { papers } from "@/theme/tokens";
-import { StatusBar } from "expo-status-bar";
+import { Bar } from "@/components/ui/Bar";
 import { useEffect, useRef, useState } from "react";
 import { Image, Platform, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
@@ -63,7 +63,7 @@ export default function Intro({ ready, seamless, onFinish }: Props) {
 
   return (
     <Animated.View exiting={seamless ? undefined : FadeOut.duration(240)} style={[StyleSheet.absoluteFill, styles.page]} accessible accessibilityLabel="SinoTicket">
-      <StatusBar style="dark" />
+      <Bar style="dark" />
       <Animated.View style={moving}>
         {/* The launch picture stays underneath until the turning one has been drawn. */}
         <Image

@@ -25,6 +25,7 @@ SPLASH_ART = 0.94                  # width of the ticket in the splash picture
 os.makedirs(TO, exist_ok=True)
 
 TURNS = ["hero", "arch", "row", "tear"]
+FLOATING = ["ticket-concert", "ticket-match", "ticket-festival", "pass"]      # these get a shadow on whatever is behind them
 MELT = {"row": {"bottom": 0.22}, "arch": {"bottom": 0.16, "sides": 0.15}}
 
 
@@ -59,6 +60,43 @@ def melt(im, bottom=0.0, sides=0.0):
     return Image.fromarray(a.round().astype("uint8"))
 
 
+def shadow_of(im, strength, colour=(10, 30, 90)):
+    """What the object keeps from the light, soft and a little lower than the object itself. It is blue, for a blue page."""
+    dark = Image.new("RGBA", im.size, (*colour, 0))
+    dark.putalpha(im.getchannel("A").point(lambda v: int(v * strength)))
+    dark = dark.filter(ImageFilter.GaussianBlur(im.width * 0.028))
+    moved = Image.new("RGBA", im.size, (*colour, 0))
+    moved.paste(dark, (0, int(im.width * 0.035)))
+    return moved
+
+
+def floating(name):
+    """The object with its shadow, and where the object itself lies in the new picture, as fractions of it."""
+    im = load(name)
+    if name == "pass":                                  # its strap runs out of the picture, and the app needs the card
+        card = json.load(open(os.path.join(OUT, "pass.json")))
+        box = [card["left"] * im.width, card["top"] * im.height, card["right"] * im.width, card["bottom"] * im.height]
+        x0, y0, x1, y1 = alpha_box([im])
+        im, box = im.crop((x0, y0, x1, y1)), [box[0] - x0, box[1] - y0, box[2] - x0, box[3] - y0]
+        side, top = round(im.width * 0.075), 0
+    else:
+        im = im.crop(alpha_box([im]))
+        box = [0, 0, im.width, im.height]
+        side = top = round(im.width * 0.075)
+    below = round(im.width * 0.11)
+    # Blurring needs something above the cut strap, or its shadow would fade there.
+    room = Image.new("RGBA", (im.width + 2 * side, im.height + top + below + 200), (0, 0, 0, 0))
+    room.paste(im, (side, 200 + top))
+    if not top:
+        room.paste(im.crop((0, 0, im.width, 1)).resize((im.width, 200)), (side, 0))
+    # The pass also hangs on the plain pages. In the dark a blue shadow would shine there.
+    whole = shadow_of(room, 0.3, (6, 8, 16)) if name == "pass" else shadow_of(room, 0.36)
+    whole.alpha_composite(room)
+    whole = whole.crop((0, 200, whole.width, whole.height))
+    w, h = whole.size
+    return whole, {"left": (box[0] + side) / w, "top": (box[1] + top) / h, "right": (box[2] + side) / w, "bottom": (box[3] + top) / h}
+
+
 def save(im, name, quality=84):
     im.save(os.path.join(TO, name + ".webp"), "WEBP", quality=quality, alpha_quality=88, method=6)
 
@@ -88,6 +126,11 @@ def pictures():
         im = im.crop(alpha_box([im])) if not n.startswith("stage-") else im
         sizes[n] = list(im.size)
         save(im, n)
+    body = {}
+    for n in FLOATING:
+        im, body[n] = floating(n)
+        sizes[n] = list(im.size)
+        save(im, n)
     screen = json.load(open(os.path.join(OUT, "stage.json")))
     # The splash picture is the middle frame of the turning ticket. Say how to lay one exactly on the other.
     middle = load(frames["hero"][(len(frames["hero"]) - 1) // 2]).crop(alpha_box([load(n) for n in frames["hero"]]))
@@ -108,6 +151,11 @@ def pictures():
             f.write(f"  {key(n)}: {w / h:.4f},\n")
         f.write("} as const;\n\n/** Where the screen lies in the stage pictures, as fractions of the picture. */\n")
         f.write("export const stageScreen = " + "{ " + ", ".join(f"{k}: {v:.4f}" for k, v in screen.items()) + " };\n\n")
+        f.write("/** Where the object itself lies in a picture that has its shadow around it, as fractions of the picture. Of the pass: its card. */\n")
+        f.write("export const body = {\n")
+        for n, box in body.items():
+            f.write(f"  {key(n)}: {{ " + ", ".join(f"{k}: {v:.4f}" for k, v in box.items()) + " },\n")
+        f.write("} as const;\n\n")
         f.write("/** Lays the middle picture of the turning ticket on the splash picture: width as a part of the splash width, and offset. */\n")
         f.write("export const splashFit = { " + ", ".join(f"{k}: {v:.4f}" for k, v in fit.items()) + " };\n\n")
         f.write("export type PictureName = keyof typeof pictures;\nexport type TurnName = keyof typeof turns;\n")
@@ -116,12 +164,7 @@ def pictures():
 def on(colour, im, shadow=0.0):
     ground = Image.new("RGBA", im.size, colour)
     if shadow:
-        s = Image.new("RGBA", im.size, (10, 30, 90, 0))
-        s.putalpha(im.getchannel("A").point(lambda v: int(v * shadow)))
-        s = s.filter(ImageFilter.GaussianBlur(im.width * 0.028))
-        moved = Image.new("RGBA", im.size, (0, 0, 0, 0))
-        moved.paste(s, (0, int(im.width * 0.035)))
-        ground.alpha_composite(moved)
+        ground.alpha_composite(shadow_of(im, shadow))
     ground.alpha_composite(im)
     return ground
 

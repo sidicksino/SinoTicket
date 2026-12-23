@@ -1,11 +1,11 @@
 import { InTheHouse, OnPaper, useTheme } from "@/context/ThemeContext";
 import { GUTTER, type Paper } from "@/theme/tokens";
 import { useIsFocused, useRouter } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Bar } from "./Bar";
 import { RoundButton } from "./Button";
 import { Txt } from "./Txt";
 
@@ -26,7 +26,7 @@ function Sheet({ children, bar, style, onLayout }: Omit<ScreenProps, "paper" | "
   const focused = useIsFocused();
   return (
     <View onLayout={onLayout} style={[styles.fill, { backgroundColor: c.ground }, style]}>
-      {focused && <StatusBar style={bar ?? (isDark ? "light" : "dark")} />}
+      {focused && <Bar style={bar ?? (isDark ? "light" : "dark")} />}
       {children}
     </View>
   );

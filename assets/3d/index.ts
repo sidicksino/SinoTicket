@@ -24,6 +24,10 @@ export const pictures = {
   "stage-soleil": require("./stage-soleil.webp"),
   "stage-tomate": require("./stage-tomate.webp"),
   "stage-lilas": require("./stage-lilas.webp"),
+  "ticket-concert": require("./ticket-concert.webp"),
+  "ticket-match": require("./ticket-match.webp"),
+  "ticket-festival": require("./ticket-festival.webp"),
+  pass: require("./pass.webp"),
 } as const;
 
 export const turns = {
@@ -178,10 +182,22 @@ export const ratio = {
   "stage-soleil": 2.1429,
   "stage-tomate": 2.1429,
   "stage-lilas": 2.1429,
+  "ticket-concert": 0.6146,
+  "ticket-match": 0.6143,
+  "ticket-festival": 0.6146,
+  pass: 0.6715,
 } as const;
 
 /** Where the screen lies in the stage pictures, as fractions of the picture. */
 export const stageScreen = { left: 0.1387, top: 0.1212, right: 0.8613, bottom: 0.6447 };
+
+/** Where the object itself lies in a picture that has its shadow around it, as fractions of the picture. Of the pass: its card. */
+export const body = {
+  "ticket-concert": { left: 0.0648, top: 0.0398, right: 0.9352, bottom: 0.9411 },
+  "ticket-match": { left: 0.0653, top: 0.0401, right: 0.9347, bottom: 0.9415 },
+  "ticket-festival": { left: 0.0648, top: 0.0398, right: 0.9352, bottom: 0.9411 },
+  pass: { left: 0.0671, top: 0.5756, right: 0.9329, bottom: 0.9341 },
+} as const;
 
 /** Lays the middle picture of the turning ticket on the splash picture: width as a part of the splash width, and offset. */
 export const splashFit = { scale: 0.9836, x: 0.0189, y: -0.0198 };

@@ -46,7 +46,7 @@ The system is split into two codebases inside a single monorepo:
 |---|---|---|
 | Mobile App | `/` (root) | Expo / React Native |
 | Backend | `/convex` | Convex (database, functions, file storage, scheduling) |
-| Admin Dashboard | `/admin-dashboard` | (Separate app, same look as the mobile app; its help, privacy and terms pages are public) |
+| Website and Admin Dashboard | `/admin-dashboard` | React + Vite. The landing page is at `/`, the dashboard at `/admin`; the help, privacy and terms pages are public too |
 
 ### System Architecture
 
@@ -105,7 +105,7 @@ SinoTicket/
 ├── components/
 │   ├── ui/                     # Building blocks: text, buttons, fields, posters, prints, 3D
 │   ├── auth/  event/  home/  profile/  seats/  ticket/
-│   └── Intro.tsx  LoadingScreen.tsx  ErrorBoundary.tsx  UserSync.tsx
+│   └── PassCard.tsx  Intro.tsx  LoadingScreen.tsx  ErrorBoundary.tsx  UserSync.tsx
 ├── theme/                      # Colours, type sizes, poster setting, the shape of a ticket
 ├── context/                    # ThemeContext, OnlineContext
 ├── hooks/                      # Google sign-in, push notifications, tilt, screen brightness…
@@ -114,6 +114,7 @@ SinoTicket/
 ├── languages/                  # Permission texts of the phone, in both languages
 ├── assets/                     # 3d/ (rendered objects), prints/ (stand-in photographs), fonts/, icons/
 ├── design/                     # The scripts that make those assets. See docs/DESIGN.md
+├── scripts/iphone.mjs          # `npm run iphone`: puts the app on your own iPhone
 ├── convex/
 │   ├── schema.ts               # Tables + indexes
 │   ├── auth.config.ts          # Clerk as the JWT issuer
@@ -134,19 +135,19 @@ SinoTicket/
 ### Frontend
 | Package | Version | Purpose |
 |---|---|---|
-| `expo` / `react-native` | 57 / 0.86 | Cross-platform runtime |
-| `expo-router` | 57 | File-based navigation, native tab bar, zoom transition |
-| `@clerk/expo` | 3 | Sign-in |
-| `react-native-reanimated` + `react-native-worklets` | 4.5 | Motion, on the UI thread |
-| `react-native-gesture-handler` | 2.32 | Pulling, turning and swiping tickets |
-| `@shopify/react-native-skia` | 2.6 | Prints photographs in one ink, draws tickets |
-| `expo-image` | 57 | Pictures and the frames of turning 3D objects |
-| `expo-camera` | 57 | Ticket scanner |
-| `expo-notifications` | 57 | Push notifications |
-| `expo-secure-store` | 57 | Session, language and theme |
+| `expo` / `react-native` | 58 / 0.88 | Cross-platform runtime |
+| `expo-router` | 58 | File-based navigation, native tab bar, zoom transition |
+| `@clerk/expo` | 4 | Sign-in |
+| `react-native-reanimated` + `react-native-worklets` | 4.7 / 0.13 | Motion, on the UI thread |
+| `react-native-gesture-handler` | 3.3 | Pulling, turning and swiping tickets |
+| `@shopify/react-native-skia` | 2.14 | Prints photographs in one ink, draws tickets |
+| `expo-image` | 58 | Pictures and the frames of turning 3D objects |
+| `expo-camera` | 58 | Ticket scanner |
+| `expo-notifications` | 58 | Push notifications |
+| `expo-secure-store` | 58 | Session, language and theme |
 | `@react-native-async-storage/async-storage` | 2.2 | Events and tickets for use without a network |
 | `i18next` + `react-i18next` | 26 / 17 | English and French |
-| `react-native-qrcode-svg`, `react-native-view-shot` | 6 / 5 | The code on a ticket, and saving it as a picture |
+| `react-native-qrcode-svg`, `react-native-view-shot` | 6 / 6 | The code on a ticket, and saving it as a picture |
 
 Styling is plain `StyleSheet` with the tokens in `theme/`. There is no CSS framework.
 
@@ -297,18 +298,32 @@ The building blocks are in `components/ui/`:
 
 | Component | Purpose |
 |---|---|
-| `Screen`, `TopBar`, `FormPage` | The frame of a page. `FormPage` fits a whole form on a small phone |
+| `Screen`, `TopBar` | The frame of a page |
+| `Bar` | Colour of the clock and battery. Use this, not `StatusBar`: iOS 27 asks the page in front, so the root stack hands on what the newest `Bar` wants |
 | `Txt`, `PosterTitle`, `PosterText` | Text, and titles set like a poster: every line fills the width |
 | `Press`, `Button`, `TextLink`, `RoundButton`, `TicketButton` | Everything you can press. `TicketButton` is the one that buys |
-| `Field`, `CodeField`, `Segments`, `Rows` | Forms and settings |
+| `CodeField`, `Segments`, `Rows` | The code from an e-mail, and settings |
+| `LanguageMenu` | The language button of the welcome page and its list. It shows every language of `i18n/resources.ts` |
 | `Print`, `Picture`, `Spin3D` | Photographs in one ink, 3D objects, and 3D objects that turn |
 | `Nothing`, `Failed`, `Note`, `Bone`, `Holes` | Empty, gone wrong, notice, loading |
 
 The others live in the folder of the page they belong to: `components/ticket/`, `seats/`, `event/`, `home/`, `auth/`, `profile/`.
 
+All forms are made of the same parts, in `components/auth/`:
+
+| Component | Purpose |
+|---|---|
+| `AccountPage` | The frame: an object on blue, and a sheet with the form that rises with the keyboard and fits on small phones |
+| `Slip`, `SlipLine` | The form: one card with a line for every answer |
+| `Tickets`, `HangingPass` | The objects above the form |
+| `Lines` | The address and password lines, with their checks |
+| `CodeStep`, `Choices`, `GoogleButton` | The step with the code from the e-mail, and the other ways in |
+
+`PassCard` is the member's pass with your name and photo. The profile, sign-up and the personal details show the same one.
+
 ### 4.7 Native Tab Bar
 
-The tab bar is the one of the phone, through `NativeTabs` from **`expo-router/unstable-native-tabs`**: `UITabBar` with SF Symbols on iOS, Material navigation with `MaterialIcons` on Android. See `app/(root)/(tabs)/_layout.tsx`.
+The tab bar is the one of the phone, through `NativeTabs` from **`expo-router/native-tabs`**: `UITabBar` with SF Symbols on iOS, Material navigation with `MaterialIcons` on Android. See `app/(root)/(tabs)/_layout.tsx`.
 
 It lies on top of the page, so pages in the tabs ask `useTabArea()` (`hooks/useTabArea.ts`) how much room is left above and below.
 

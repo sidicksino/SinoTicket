@@ -5,11 +5,11 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const USE = {
   back: "chevron-left", next: "chevron-right", out: "arrow-up-right",
   close: "x", check: "check", search: "search", bell: "bell", pin: "map-pin", clock: "clock",
-  share: "share", ticket: "ticket", user: "user-round", lock: "lock-keyhole", mail: "mail", phone: "phone",
+  share: "share", ticket: "ticket", user: "user-round", lock: "lock-keyhole",
   eye: "eye", eyeOff: "eye-off", auto: "sun-moon", signOut: "log-out", camera: "camera",
   torch: "flashlight", torchOff: "flashlight-off", download: "download", offline: "wifi-off", retry: "rotate-cw",
   qr: "qr-code", scan: "scan-line", shield: "shield-check", card: "credit-card", mobile: "smartphone",
-  info: "info", alert: "circle-alert", hourglass: "hourglass", megaphone: "megaphone", home: "house", flip: "refresh-ccw",
+  info: "info", alert: "circle-alert", hourglass: "hourglass", megaphone: "megaphone", home: "house", flip: "refresh-ccw", globe: "globe",
 };
 const dir = new URL("../../node_modules/lucide-react/dist/esm/icons/", import.meta.url);
 const n = (v) => +(+v).toFixed(3);

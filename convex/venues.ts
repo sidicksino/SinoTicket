@@ -31,7 +31,7 @@ export const list = query({
           const admin = await ctx.db.get(venue.admin_id);
           return {
             ...stamp(venue),
-            admin_id: admin ? { _id: admin._id, name: admin.name, email: admin.email } : null,
+            admin_id: admin ? { _id: admin._id, name: admin.name } : null,
           };
         }),
       ),

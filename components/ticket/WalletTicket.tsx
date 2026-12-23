@@ -5,7 +5,7 @@ import { ticketPath } from "@/theme/ticketPath";
 import { Canvas, Group, LinearGradient, Rect, vec } from "@shopify/react-native-skia";
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, useReducedMotion, type SharedValue } from "react-native-reanimated";
 import { TicketBack } from "./TicketBack";
 import { STUB, TicketFront } from "./TicketFront";
@@ -50,7 +50,7 @@ type Props = {
   code: boolean;
   onPress: () => void;
   /** The back, to make a picture of it. */
-  back?: Ref<View>;
+  back?: Ref<ViewInstance>;
 };
 
 /** One of your tickets. It leans with the phone, and turns over to show the code for the door. */

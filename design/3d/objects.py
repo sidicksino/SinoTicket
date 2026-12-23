@@ -9,8 +9,8 @@ import os
 import bpy
 import numpy as np
 from lib import (
-    HERE, INK, PAPER, WHITE, arc, bevel, box, circle, cut, cylinder, dress, empty, glow, gloss, lathe, link, mix, paper,
-    parent, poster, slab, smooth, sphere, to_mesh, tube,
+    HERE, INK, PAPER, WHITE, arc, bevel, box, chrome, circle, cut, cylinder, dress, empty, glow, gloss, lathe, link, mix,
+    paper, parent, poster, printed, slab, smooth, sphere, to_mesh, tube,
 )
 
 
@@ -301,6 +301,47 @@ def badge(colour=PAPER["tomate"], font=None):
     parts.append(dress(box((0.5, 0.3, 0.2), (0, 1.86, 0.04), "clip", 0.05), band))
     pivot = group("badge", *parts)
     return pivot
+
+
+PASS = (6.0, 3.7)      # size of the member's pass
+
+
+def member_pass(card=PAPER["soleil"], strap=PAPER["tomate"], up=13.0):
+    """
+    Your own pass: a blank card on a strap. It faces +Z and hangs from +Y. The app prints the name, so nothing is
+    written on it here (components/PassCard.tsx).
+    """
+    w, h = PASS
+    eye = h / 2 - 0.36                                  # where the hook goes through the card
+    slot = slab(rounded(1.25, 0.26, 0.13), 1.0, "slot", edge=0.001)
+    slot.location = (0, eye, 0)
+    body = dress(cut(slab(rounded(w, h, 0.42), 0.17, "card", edge=0.05), [slot], soften=0.02), paper("card", card))
+    steel, black = chrome(), gloss("clip", "#1B191F", rough=0.38, coat=0.25)
+    loop = tube([(0, eye, 0), (0, eye - 0.02, 0.24), (0, eye + 0.3, 0.34), (0, eye + 0.72, 0.22), (0, eye + 0.78, 0),
+                 (0, eye + 0.72, -0.22), (0, eye + 0.3, -0.34), (0, eye - 0.02, -0.24)], 0.08, "loop", cyclic=True)
+    round_ = lambda r, d, y, name: cylinder(r, d, (0, eye + y, 0), (math.radians(90), 0, 0), name, 0.03)
+    clip = eye + 1.3
+    parts = [body, dress(loop, steel), dress(round_(0.21, 0.13, 0.86, "collar"), steel), dress(round_(0.13, 0.3, 1.0, "neck"), steel),
+             dress(box((1.1, 0.5, 0.26), (0, clip, 0), "clip", 0.07), black)]
+    for x in (-0.36, 0.36):
+        parts.append(dress(cylinder(0.055, 0.05, (x, clip, 0.13), (0, 0, 0), "rivet", 0.015), steel))
+    band = paper("strap", strap, rough=0.8, grain=0)
+    nt = band.node_tree                                 # woven: fine ribs from edge to edge
+    where, ribs, bump = (nt.nodes.new(n) for n in ("ShaderNodeTexCoord", "ShaderNodeTexWave", "ShaderNodeBump"))
+    ribs.bands_direction = "Y"
+    ribs.inputs["Scale"].default_value = 9
+    bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.35, 0.02
+    nt.links.new(where.outputs["Object"], ribs.inputs["Vector"])
+    nt.links.new(ribs.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], nt.nodes["Principled BSDF"].inputs["Normal"])
+    parts.append(dress(box((0.94, up, 0.05), (0, clip + up / 2, 0.04), "strap", 0.015), band))
+    ink = printed()
+    for i in range(int(up / 3.4)):
+        word = dress(poster("SINOTICKET", 2.7, 0.36, 0.003), ink)
+        word.rotation_euler = (0, 0, math.radians(90))
+        word.location = (0, clip + 1.9 + i * 3.4, 0.068)
+        parts.append(word)
+    return group("pass", *parts)
 
 
 def ribbon(points, width):

@@ -20,7 +20,7 @@ import { useUser } from "@clerk/expo";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 /** Posters in the deck. What comes later is listed under it. */
@@ -31,7 +31,7 @@ export default function Home() {
   const router = useRouter();
   const area = useTabArea();
   const { user } = useUser();
-  const field = useRef<TextInput>(null);
+  const field = useRef<TextInputInstance>(null);
   const [kind, setKind] = useState<Kind>("All");
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);

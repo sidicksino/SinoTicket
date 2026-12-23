@@ -10,7 +10,7 @@ import * as NavigationBar from "expo-navigation-bar";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { StatusBar } from "expo-status-bar";
+import { Bar, useBarStyle } from "@/components/ui/Bar";
 import * as WebBrowser from "expo-web-browser";
 import { t } from "i18next";
 import { useCallback, useEffect, useState } from "react";
@@ -78,10 +78,13 @@ function AppShell() {
   }, [isDark]);
 
   usePushNotifications();
+  const bar = useBarStyle();
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.ground } }}>
+      {/* First, so that every page can overrule it. */}
+      <Bar style={isDark ? "light" : "dark"} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.ground }, statusBarStyle: Platform.OS === "ios" ? bar : undefined }}>
         <Stack.Screen name="index" options={{ animation: "none", contentStyle: { backgroundColor: papers.azur } }} />
         {/* The first page is mounted under the intro. Afterwards, signing in or out cross-fades. */}
         <Stack.Screen name="(auth)" options={{ animation: intro ? "none" : "fade", contentStyle: { backgroundColor: papers.azur } }} />
@@ -89,7 +92,6 @@ function AppShell() {
         <Stack.Screen name="oauth-native-callback" options={{ presentation: "transparentModal" }} />
         <Stack.Screen name="+not-found" />
       </Stack>
-      <StatusBar style={isDark ? "light" : "dark"} />
       {intro && <Intro ready={segments.length > 0} seamless={segments.includes("welcome")} onFinish={endIntro} />}
     </GestureHandlerRootView>
   );

@@ -6,7 +6,7 @@
 
 **Event ticketing for Chad: discover events, pick your seat, and keep your ticket on your phone.**
 
-![Expo](https://img.shields.io/badge/Expo-57-000020?logo=expo&logoColor=white)
+![Expo](https://img.shields.io/badge/Expo-58-000020?logo=expo&logoColor=white)
 ![React Native](https://img.shields.io/badge/React_Native-0.86-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
 ![Convex](https://img.shields.io/badge/Backend-Convex-EE342F)
@@ -44,11 +44,11 @@ The app is available in **English and French** and supports **light and dark mod
 - **Works without a network:** saved events and tickets open offline, because reception at the door is often bad.
 - **History:** every event you went to stays as a torn ticket.
 - **Notifications:** an inbox in the app, and a push notification that opens the new ticket.
-- **Accounts:** email or Google sign-in, profile photo, phone number, language, and theme.
+- **Accounts:** email or Google sign-in, and a pass with your own name and photo. The language and the theme are up to you.
 
 ### For organizers (admins)
 - **Ticket scanner:** scan a QR code at the door. The whole screen says whether to let the person in, and the ticket can't be used twice.
-- **Admin dashboard (web):**
+- **Admin dashboard (web, at `/admin`):**
   - Revenue, tickets sold, users and events at a glance, with a six-month sales chart.
   - Manage venues, sections (nested), and seats (generate thousands at once).
   - Create and edit events: images, categories, line-up, and ticket categories linked to sections.
@@ -56,21 +56,23 @@ The app is available in **English and French** and supports **light and dark mod
 
 ## Screenshots
 
-| Welcome | Home | Event |
+| Welcome | Sign in | Create an account |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/welcome.webp" alt="Welcome page" width="220" /> | <img src="docs/screenshots/home.webp" alt="Home with a deck of posters" width="220" /> | <img src="docs/screenshots/event.webp" alt="Event page" width="220" /> |
-| **Seat map** | **Checkout** | **Ticket printed** |
-| <img src="docs/screenshots/seats.webp" alt="Live seat map in front of a 3D stage" width="220" /> | <img src="docs/screenshots/checkout.webp" alt="Checkout with a countdown" width="220" /> | <img src="docs/screenshots/printed.webp" alt="The ticket comes out of a printer" width="220" /> |
-| **Wallet** | **QR code** | **History** |
-| <img src="docs/screenshots/wallet.webp" alt="Ticket in the wallet" width="220" /> | <img src="docs/screenshots/code.webp" alt="Back of the ticket with its QR code" width="220" /> | <img src="docs/screenshots/history.webp" alt="Torn tickets of past events" width="220" /> |
-| **Scanner** | **Profile** | **Dark mode** |
-| <img src="docs/screenshots/scanner.webp" alt="Scanner saying welcome" width="220" /> | <img src="docs/screenshots/profile.webp" alt="Profile as a pass on a lanyard" width="220" /> | <img src="docs/screenshots/home-dark.webp" alt="Home in dark mode" width="220" /> |
+| <img src="docs/screenshots/welcome.webp" alt="Welcome page" width="220" /> | <img src="docs/screenshots/sign-in.webp" alt="Sign-in page with three tickets" width="220" /> | <img src="docs/screenshots/sign-up.webp" alt="Sign-up page: your name is printed on your pass while you type" width="220" /> |
+| **Home** | **Event** | **Seat map** |
+| <img src="docs/screenshots/home.webp" alt="Home with a deck of posters" width="220" /> | <img src="docs/screenshots/event.webp" alt="Event page" width="220" /> | <img src="docs/screenshots/seats.webp" alt="Live seat map in front of a 3D stage" width="220" /> |
+| **Checkout** | **Ticket printed** | **Wallet** |
+| <img src="docs/screenshots/checkout.webp" alt="Checkout with a countdown" width="220" /> | <img src="docs/screenshots/printed.webp" alt="The ticket comes out of a printer" width="220" /> | <img src="docs/screenshots/wallet.webp" alt="Ticket in the wallet" width="220" /> |
+| **QR code** | **History** | **Scanner** |
+| <img src="docs/screenshots/code.webp" alt="Back of the ticket with its QR code" width="220" /> | <img src="docs/screenshots/history.webp" alt="Torn tickets of past events" width="220" /> | <img src="docs/screenshots/scanner.webp" alt="Scanner saying welcome" width="220" /> |
+| **Profile** | **Personal details** | **Dark mode** |
+| <img src="docs/screenshots/profile.webp" alt="Profile as a pass on a lanyard" width="220" /> | <img src="docs/screenshots/details.webp" alt="Personal details with the pass above the form" width="220" /> | <img src="docs/screenshots/home-dark.webp" alt="Home in dark mode" width="220" /> |
 
 The pictures show sample data.
 
 ## Design
 
-**The ticket is a real thing.** Every event is printed in one black ink on coloured paper, and every kind of event has its own paper. Titles are set like a wood-type poster: each line fills the width. The tickets, the stage, the seats and the printer are 3D models, rendered in Blender by the scripts in [`design/`](design).
+**The ticket is a real thing.** Every event is printed in one black ink on coloured paper, and every kind of event has its own paper. Titles are set like a wood-type poster: each line fills the width. The tickets, your pass, the stage, the seats and the printer are 3D models, rendered in Blender by the scripts in [`design/`](design).
 
 The rules, and how to extend them, are in **[docs/DESIGN.md](docs/DESIGN.md)**.
 
@@ -82,7 +84,7 @@ The rules, and how to extend them, are in **[docs/DESIGN.md](docs/DESIGN.md)**.
 | 3D pictures | [Blender](https://www.blender.org), scripted in Python |
 | Backend | [Convex](https://convex.dev): database, server functions, scheduled jobs, file storage |
 | Authentication | [Clerk](https://clerk.com): email and Google sign-in, with roles for admins |
-| Admin dashboard | React + Vite, Tailwind CSS |
+| Website and admin dashboard | React + Vite, Tailwind CSS, [three.js](https://threejs.org) for the 3D, [Remotion](https://remotion.dev) for the film |
 | Notifications | Expo push notifications |
 | Languages | i18next (English, French) |
 
@@ -115,7 +117,7 @@ The full details (data model, every backend function, and the booking sequence) 
 ## Getting started
 
 ### Prerequisites
-- Node.js 18 or newer
+- Node.js 22.13 or newer (Expo 58 needs it)
 - Xcode with an iOS simulator, or Android Studio
 - Free accounts on [Convex](https://convex.dev) and [Clerk](https://clerk.com)
 
@@ -176,7 +178,21 @@ npx expo start --dev-client
 
 The app always looks for this server on port 8081. If another project is using that port, stop it first, or the app will open the other project's code.
 
-### 5. Admin dashboard (optional)
+#### On your own iPhone
+
+Connect the iPhone with a cable, then:
+
+```bash
+npm run iphone
+```
+
+This puts the finished app on the phone. It needs no server on your computer. A free Apple account is enough, with three limits: no push notifications, at most three of your own apps on the phone, and after 7 days the app has to be installed again.
+
+The first time, the phone needs two switches: **Developer Mode** (Settings → Privacy & Security), and **trust** for your certificate (Settings → General → VPN & Device Management).
+
+We build the app itself and do not test it in Expo Go. iOS 27 only opens apps that use Apple's "scene" start-up; Expo 58 takes care of that.
+
+### 5. Website and admin dashboard (optional)
 
 Create `admin-dashboard/.env`:
 
@@ -191,7 +207,13 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. The help, privacy and terms pages (`/help-center`, `/privacy-policy`, `/terms-of-service`) open without an account, on a phone too; everything else needs an admin.
+Then open http://localhost:5173.
+
+| Address | What it is | Who |
+|---|---|---|
+| `/` | The landing page: one ticket in 3D from the seat to the door, what's on, and a short film | Everyone |
+| `/help-center`, `/privacy-policy`, `/terms-of-service` | Help and legal pages | Everyone |
+| `/admin` | The dashboard | Admins |
 
 ### Making someone an admin
 
@@ -214,12 +236,13 @@ SinoTicket/
 ├── i18n/, languages/    # English / French texts
 ├── assets/              # Rendered 3D pictures, stand-in photographs, fonts, icons
 ├── design/              # The scripts that make those assets
+├── scripts/             # Puts the app on your own iPhone
 ├── convex/              # Backend: schema + server functions
 │   ├── schema.ts        #   tables and indexes
 │   ├── reservations.ts  #   15-minute seat holds
 │   ├── tickets.ts       #   checkout, wallet, QR verification
 │   └── …                #   events, venues, sections, seats, users, dashboard
-├── admin-dashboard/     # Web admin panel (React + Vite)
+├── admin-dashboard/     # Website: landing page at /, admin panel at /admin
 └── docs/                # Design notes, and the pictures in this README
 ```
 
@@ -227,7 +250,7 @@ SinoTicket/
 
 1. **Backend:** run `npx convex deploy` (it creates the production deployment the first time), then connect your production Clerk app with the same `npx convex env set` commands.
 2. **Mobile:** build with EAS, setting `EXPO_PUBLIC_CONVEX_URL` and `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` in the EAS environment.
-3. **Admin dashboard:** deploy `admin-dashboard/` to Vercel, setting `VITE_CONVEX_URL` and `VITE_CLERK_PUBLISHABLE_KEY`.
+3. **Website and admin dashboard:** deploy `admin-dashboard/` to Vercel, setting `VITE_CONVEX_URL` and `VITE_CLERK_PUBLISHABLE_KEY`.
 
 Everything runs on the free plans of Convex, Clerk and Vercel at the app's current size.
 

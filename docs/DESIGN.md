@@ -1,6 +1,6 @@
 # SinoTicket design
 
-What the app looks like, why, and how to keep it that way. It covers the mobile app; the admin dashboard has its own look.
+What the app looks like, why, and how to keep it that way. It covers the mobile app. The website (the landing page and the admin dashboard) follows the same rules; its own parts are listed in [`admin-dashboard/PROJECT_GUIDE.md`](../admin-dashboard/PROJECT_GUIDE.md).
 
 <p align="center"><img src="screenshots/overview.webp" alt="Welcome page, home, event, seat map and wallet" width="100%" /></p>
 
@@ -20,7 +20,7 @@ All colours are in [`theme/tokens.ts`](../theme/tokens.ts).
 
 | Paper | Colour | Used for |
 |---|---|---|
-| azur | `#4B8BFF` | SinoTicket itself: launch screen, forms, home, unknown kinds |
+| azur | `#4B8BFF` | SinoTicket itself: launch screen, account pages, home, unknown kinds |
 | rose | `#FF77B7` | Music |
 | pelouse | `#43CF7C` | Sports |
 | soleil | `#FFC21F` | Cultural |
@@ -29,6 +29,7 @@ All colours are in [`theme/tokens.ts`](../theme/tokens.ts).
 
 - The ink is `#16141A`. It is readable on all six papers (WCAG AA).
 - The stub of a ticket is always soleil. On a soleil ticket it is tomate.
+- Your pass is soleil, on a tomate strap.
 - Around the paper the app is neutral: a bright hall by day, a dark auditorium by night.
 - The seat map, the scanner and the code you show at the door are always dark, like the room they are used in.
 
@@ -62,7 +63,9 @@ The best uploads have one clear subject on a light, empty background.
 
 ## 3D objects
 
-The tickets, the stage, the seats, the printer and the category objects are modelled in Blender by Python scripts, so they always match the papers. Objects that turn are photographed all the way round, and `<Spin3D>` shows the picture that belongs to the angle: real 3D at the cost of a picture.
+The tickets, your pass, the stage, the seats, the printer and the category objects are modelled in Blender by Python scripts, so they always match the papers. Objects that turn are photographed all the way round, and `<Spin3D>` shows the picture that belongs to the angle: real 3D at the cost of a picture.
+
+The pass comes out of Blender blank. The app prints your name, photo and address on it ([`components/PassCard.tsx`](../components/PassCard.tsx)), so the pass is always your own.
 
 | Script | Does |
 |---|---|
@@ -73,6 +76,20 @@ The tickets, the stage, the seats, the printer and the category objects are mode
 | `design/type/cut.py` | Cuts the eleven widths of the poster letters and measures them |
 | `design/icons/build.mjs` | Collects the line icons the app uses (from Lucide) |
 
+## Account pages
+
+Sign-in, sign-up, the forgotten password and your personal details are built the same way: a real object on azur, and under it a plain sheet with the form.
+
+| Page | The object |
+|---|---|
+| Sign in, forgotten password | Three tickets stick out of the sheet, as out of a pocket |
+| Create an account | Your pass, still blank. What you type is printed on it |
+| Personal details | Your pass. What you change is printed at once |
+
+- **Everything is on one screen**, on an iPhone SE too. Only very large text on a small phone makes the page scroll.
+- **While you type**, the sheet rises just far enough to keep the lines and the button above the keyboard. The title makes room, and the object gets smaller.
+- **The form is one card** with a line for every answer. The label lies on the line and moves up when you write. A mistake takes the place of the label, so nothing jumps.
+
 ## Motion
 
 Short, and only where it explains something. A page has at most one such moment.
@@ -80,6 +97,8 @@ Short, and only where it explains something. A page has at most one such moment.
 | Moment | What happens |
 |---|---|
 | Start | The ticket on the launch screen turns once and becomes the ticket of the first page |
+| Sign in | The tickets come up out of their pocket. When you are let in, they jump |
+| Create an account | The pass comes down on its strap. When the account is there, it swings |
 | Home | The deck of posters tilts with your finger; a poster grows into the page of its event |
 | Category | The colour of the paper runs into the new one |
 | Seat map | A seat gives way under your finger and turns the colour of the event |
@@ -107,7 +126,9 @@ Tickets are saved on the phone. They open without a network, because reception a
 
 ## How to
 
-**Add a page.** Start with `<Screen>` and `<TopBar>`. A form uses `<FormPage>`, which fits the whole form on a small phone. Pages in the tabs ask `useTabArea()` how much room there is.
+**Add a page.** Start with `<Screen>` and `<TopBar>`. Pages in the tabs ask `useTabArea()` how much room there is.
+
+**Add a form.** Start with `<AccountPage>` (`components/auth/`). It gets a `scene`, such as `<Tickets>` or `<HangingPass>`, and a `<Slip>` with one `<SlipLine>` for every answer. It takes care of the keyboard and of small phones.
 
 **Add a text.** Put it in `i18n/locales/en.ts` and `fr.ts`. The compiler checks every `t("…")`, and that both languages have the same keys.
 

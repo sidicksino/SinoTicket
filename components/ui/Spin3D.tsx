@@ -18,7 +18,7 @@ export function loadTurn(name: TurnName) {
     const files = turns[name].filter((_, i) => i % STEP === 0);
     job = Promise.all(
       files.map(async (file) => {
-        const data = await Skia.Data.fromURI(RNImage.resolveAssetSource(file).uri);
+        const data = await Skia.Data.fromURI(RNImage.resolveAssetSource(file)!.uri);
         return Skia.Image.MakeImageFromEncoded(data)!;
       }),
     ).then((images) => {

@@ -24,6 +24,8 @@ import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } 
 
 /** The help and legal pages live on the website. Without its address there is nothing to open. */
 const SITE = (process.env.EXPO_PUBLIC_ADMIN_DASHBOARD_URL ?? "").replace(/\/+$/, "");
+/** How much of the strap shows above your pass: enough for its clip to hang below the island of the phone. */
+const STRAP = 64;
 
 export default function Profile() {
   const { t } = useTranslation();
@@ -80,7 +82,7 @@ export default function Profile() {
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ gap: 22, paddingHorizontal: GUTTER, paddingTop: area.top + 26, paddingBottom: area.bottom + 24 }}
+        contentContainerStyle={{ gap: 22, paddingHorizontal: GUTTER, paddingTop: area.top + STRAP, paddingBottom: area.bottom + 24 }}
       >
         <Pass
           name={me?.name || user?.fullName || t("profile.guest")}
