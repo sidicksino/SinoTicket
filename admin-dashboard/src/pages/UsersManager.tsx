@@ -1,241 +1,135 @@
-import { useUser } from "@clerk/clerk-react";
-import {
-    Calendar,
-    Loader2,
-    Mail,
-    Phone,
-    Search,
-    Shield,
-    Users,
-} from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
-import { api, call, convex } from "../lib/api";
+import { BadgeCheck, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Page } from "../components/AdminLayout";
+import { Avatar, PageHead, Pager } from "../components/ui/Bits";
+import { Button } from "../components/ui/Button";
+import { Input } from "../components/ui/Field";
+import { Failed, Nothing } from "../components/ui/States";
+import { BoneRows, Cards, Row, Table, Td, Th } from "../components/ui/Table";
+import { useTitle, useTranslation } from "../i18n";
+import { api } from "../lib/api";
+import { daysUntil } from "../lib/format";
+import { useWide } from "../lib/hooks";
+import { useLive } from "../lib/live";
+import { useMe } from "../lib/me";
+import { distance } from "../lib/when";
 
-interface LocalUser {
-  _id: string;
-  user_id: string; // Clerk ID
-  name: string;
-  email: string;
-  phone_number?: string | null;
-  profile_photo?: string | null;
-  is_verified: boolean;
-  createdAt: string;
-}
+type Person = { _id: string; name: string; email: string; profile_photo?: string | null; phone_number?: string | null; role?: string; is_verified?: boolean; last_login?: number; createdAt: string };
+const SIZE = 12;
 
+/** Everyone who has signed in to the app. */
 export default function UsersManager() {
-  const { user: clerkUser } = useUser();
-
-  const [users, setUsers] = useState<LocalUser[]>([]);
-  const [totalUsers, setTotalUsers] = useState(0);
+  const { t, f } = useTranslation();
+  const u = t.users;
+  useTitle(u.title);
+  const me = useMe();
+  const wide = useWide();
+  const [term, setTerm] = useState("");
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [limit] = useState(12);
 
-  const [loading, setLoading] = useState(true);
-
-  // Searching
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeSearch, setActiveSearch] = useState("");
-
-  const fetchUsers = async () => {
-    try {
-      setLoading(true);
-      const data = await call(
-        convex.query(api.users.list, {
-          page,
-          limit,
-          ...(activeSearch ? { search: activeSearch } : {}),
-        }),
-      );
-
-      if (data.success) {
-        setUsers(data.users);
-        setTotalUsers(data.total);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // The search runs by itself once you stop typing.
   useEffect(() => {
-    fetchUsers();
-  }, [page, activeSearch]);
+    const timer = setTimeout(() => {
+      setSearch(term.trim());
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [term]);
 
-  const handleSearch = (e: FormEvent) => {
-    e.preventDefault();
-    setPage(1);
-    setActiveSearch(searchQuery);
-  };
+  const live = useLive<{ total: number; users: Person[] }>(api.users.list, { page, limit: SIZE, ...(search ? { search } : {}) });
+  const rows = live.data?.users;
+  const total = live.data?.total ?? 0;
+  const pager = <Pager page={page} size={SIZE} total={total} onPage={setPage} busy={live.stale} />;
+  const seen = (p: Person) => (p.last_login ? distance(daysUntil(p.last_login), t) : u.never);
 
-  // Formatting date
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  };
+  const name = (p: Person) => (
+    <span className="flex min-w-0 items-center gap-3.5">
+      <Avatar name={p.name} src={p.profile_photo} size={40} />
+      <span className="min-w-0">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate font-semibold">{p.name}</span>
+          {p.is_verified && <BadgeCheck size={16} strokeWidth={2.4} role="img" aria-label={u.verified} className="shrink-0 text-accent" />}
+          {p._id === me._id && <span className="shrink-0 text-sm text-soft">({u.you})</span>}
+        </span>
+        <span className="block truncate text-sm text-soft">{p.email}</span>
+      </span>
+    </span>
+  );
+  const role = (p: Person) => (String(p.role).toLowerCase() === "admin" ? <span className="font-semibold">{u.admin}</span> : <span className="text-soft">{u.member}</span>);
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 p-8 bg-card border border-card-border rounded-3xl">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-text mb-2">
-            Users Management
-          </h2>
-          <p className="text-subtext">
-            View registered attendees and system administrators.
-          </p>
-        </div>
+    <Page>
+      <PageHead title={u.title} note={live.data && total > 0 ? (search ? u.found(total, search) : u.count(total)) : undefined} />
+      <Input bare label={u.search} placeholder={u.search} icon={Search} type="search" value={term} onChange={(e) => setTerm(e.target.value)} className="mb-4 sm:w-[340px]" />
 
-        <form onSubmit={handleSearch} className="relative w-full md:w-80">
-          <Search
-            className="absolute left-4 top-1/2 -translate-y-1/2 text-subtext"
-            size={20}
-          />
-          <input
-            type="text"
-            placeholder="Search email or name..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-12 pr-4 py-3 bg-background border border-card-border rounded-xl text-text focus:outline-none focus:border-primary transition-colors"
-          />
-          {activeSearch && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery("");
-                setActiveSearch("");
-                setPage(1);
-              }}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-primary text-xs font-bold"
-            >
-              CLEAR
-            </button>
+      {live.error || live.silent ? (
+        <Failed live={live} className="rounded-panel bg-panel" />
+      ) : !rows ? (
+        <BoneRows rows={8} />
+      ) : !rows.length ? (
+        <div className="rounded-panel bg-panel">
+          {search ? (
+            <Nothing title={u.noMatch} text={u.noMatchText(search)}>
+              <Button kind="quiet" onClick={() => setTerm("")}>
+                {u.clear}
+              </Button>
+            </Nothing>
+          ) : (
+            <Nothing title={u.none} text={u.noneText} />
           )}
-        </form>
-      </div>
-
-      {loading && users.length === 0 ? (
-        <div className="py-20 flex flex-col items-center justify-center text-primary">
-          <Loader2 className="animate-spin text-primary" size={32} />
-          <p className="mt-4 font-medium text-subtext animate-pulse">
-            Loading users...
-          </p>
         </div>
+      ) : wide ? (
+        <Table
+          label={u.title}
+          busy={live.stale}
+          foot={pager}
+          head={
+            <>
+              <Th>{u.person}</Th>
+              <Th>{u.role}</Th>
+              <Th className="max-lg:hidden">{u.phone}</Th>
+              <Th>{u.seen}</Th>
+              <Th right className="max-desk:hidden">
+                {u.joined}
+              </Th>
+            </>
+          }
+        >
+          {rows.map((p) => (
+            <Row key={p._id}>
+              <Td className="max-w-[320px]">{name(p)}</Td>
+              <Td className="whitespace-nowrap">{role(p)}</Td>
+              <Td className="whitespace-nowrap max-lg:hidden">{p.phone_number || <span className="text-faint">–</span>}</Td>
+              <Td className="whitespace-nowrap text-soft">{seen(p)}</Td>
+              <Td right className="whitespace-nowrap text-soft max-desk:hidden">
+                {f.date(p.createdAt)}
+              </Td>
+            </Row>
+          ))}
+        </Table>
       ) : (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {users.map((u) => (
-              <div
-                key={u._id}
-                className="bg-card border border-card-border rounded-3xl p-6 shadow-sm hover:shadow-lg transition-shadow overflow-hidden relative group"
-              >
-                {/* Admin Badge if this is you */}
-                {u.user_id === clerkUser?.id && (
-                  <div className="absolute top-4 right-4 flex items-center gap-1.5 bg-primary/10 text-primary px-3 py-1 rounded-lg text-xs font-bold border border-primary/20">
-                    <Shield size={14} /> You
-                  </div>
+        <Cards label={u.title} foot={pager} busy={live.stale}>
+          {rows.map((p) => (
+            <li key={p._id} className="px-4 py-3">
+              {name(p)}
+              <p className="mt-1.5 flex flex-wrap gap-x-2 pl-[54px] text-sm text-soft">
+                {role(p)}
+                <span>·</span>
+                <span>
+                  {u.seen}: {seen(p).toLowerCase()}
+                </span>
+                {p.phone_number && (
+                  <>
+                    <span>·</span>
+                    <span>{p.phone_number}</span>
+                  </>
                 )}
-
-                <div className="flex items-center gap-4 mb-6">
-                  {u.profile_photo ? (
-                    <img
-                      src={u.profile_photo}
-                      alt={u.name}
-                      className="w-16 h-16 rounded-2xl object-cover border border-card-border bg-background"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-2xl bg-card-border/50 flex items-center justify-center text-subtext">
-                      <Users size={28} />
-                    </div>
-                  )}
-                  <div>
-                    <h3 className="font-bold text-lg text-text leading-tight truncate max-w-45">
-                      {u.name}
-                    </h3>
-                    <div className="flex items-center gap-1.5 text-xs font-semibold mt-1">
-                      {u.is_verified ? (
-                        <span className="text-success bg-success/10 px-2 py-0.5 rounded-md">
-                          Verified
-                        </span>
-                      ) : (
-                        <span className="text-subtext bg-card-border/50 px-2 py-0.5 rounded-md">
-                          Unverified
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="flex items-center gap-3 text-sm text-subtext">
-                    <div className="w-8 h-8 rounded-xl bg-card-border/30 flex items-center justify-center shrink-0">
-                      <Mail size={16} />
-                    </div>
-                    <span className="truncate">{u.email}</span>
-                  </div>
-
-                  <div className="flex items-center gap-3 text-sm text-subtext">
-                    <div className="w-8 h-8 rounded-xl bg-card-border/30 flex items-center justify-center shrink-0">
-                      <Phone size={16} />
-                    </div>
-                    <span>{u.phone_number || "No phone provided"}</span>
-                  </div>
-
-                  <div className="flex items-center gap-3 text-sm text-subtext">
-                    <div className="w-8 h-8 rounded-xl bg-card-border/30 flex items-center justify-center shrink-0">
-                      <Calendar size={16} />
-                    </div>
-                    <span>Joined {formatDate(u.createdAt)}</span>
-                  </div>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-card-border flex justify-end">
-                  <button className="text-primary text-sm font-bold opacity-0 group-hover:opacity-100 transition-opacity">
-                    View Activity &rarr;
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {users.length === 0 && !loading && (
-            <div className="py-20 text-center border-2 border-dashed border-card-border rounded-3xl bg-card">
-              <Users className="mx-auto h-12 w-12 text-subtext/50 mb-4" />
-              <h3 className="text-lg font-bold text-text mb-1">
-                No users found
-              </h3>
-              <p className="text-subtext">No users match your criteria.</p>
-            </div>
-          )}
-
-          {/* Pagination Controls */}
-          {totalUsers > limit && (
-            <div className="flex justify-center items-center gap-4 py-8">
-              <button
-                disabled={page === 1}
-                onClick={() => setPage(page - 1)}
-                className="px-6 py-3 bg-card border border-card-border rounded-xl font-bold text-text disabled:opacity-50 hover:bg-card-border/50 transition-colors"
-              >
-                Previous
-              </button>
-              <span className="text-subtext font-medium text-sm">
-                Page {page} of {Math.ceil(totalUsers / limit)}
-              </span>
-              <button
-                disabled={page * limit >= totalUsers}
-                onClick={() => setPage(page + 1)}
-                className="px-6 py-3 bg-card border border-card-border rounded-xl font-bold text-text disabled:opacity-50 hover:bg-card-border/50 transition-colors"
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </>
+              </p>
+            </li>
+          ))}
+        </Cards>
       )}
-    </div>
+    </Page>
   );
 }

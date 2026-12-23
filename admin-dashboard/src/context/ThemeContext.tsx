@@ -1,42 +1,54 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import { papers, type Paper } from "../brand/tokens";
+import { cn } from "../lib/utils";
 
-type Theme = 'light' | 'dark';
+export type ThemeChoice = "light" | "dark" | "system";
 
-interface ThemeContextValue {
-  theme: Theme;
-  toggle: () => void;
-}
+const KEY = "sino-admin-theme";
+const night = () => window.matchMedia("(prefers-color-scheme: dark)");
 
-const ThemeContext = createContext<ThemeContextValue>({
-  theme: 'dark',
-  toggle: () => {},
+const ThemeContext = createContext<{ choice: ThemeChoice; isDark: boolean; setTheme: (choice: ThemeChoice) => void }>({
+  choice: "system",
+  isDark: false,
+  setTheme: () => {},
 });
 
-interface ThemeProviderProps {
-  children: ReactNode;
-}
-
-export function ThemeProvider({ children }: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    return (localStorage.getItem('sino-admin-theme') as Theme) || 'dark';
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [choice, setChoice] = useState<ThemeChoice>(() => {
+    const saved = localStorage.getItem(KEY);
+    return saved === "light" || saved === "dark" ? saved : "system";
   });
+  const [system, setSystem] = useState(() => night().matches);
+  const isDark = choice === "system" ? system : choice === "dark";
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.classList.remove('light', 'dark');
-    root.classList.add(theme);
-    localStorage.setItem('sino-admin-theme', theme);
-  }, [theme]);
+    const media = night();
+    const change = () => setSystem(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
 
-  const toggle = () => setTheme(t => (t === 'dark' ? 'light' : 'dark'));
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", isDark);
+  }, [isDark]);
 
-  return (
-    <ThemeContext.Provider value={{ theme, toggle }}>
-      {children}
-    </ThemeContext.Provider>
+  const value = useMemo(
+    () => ({
+      choice,
+      isDark,
+      setTheme: (next: ThemeChoice) => {
+        localStorage.setItem(KEY, next);
+        setChoice(next);
+      },
+    }),
+    [choice, isDark],
   );
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-export function useTheme() {
-  return useContext(ThemeContext);
+export const useTheme = () => useContext(ThemeContext);
+
+/** Everything inside is printed in ink on this paper. */
+export function OnPaper({ paper, className, style, ...rest }: HTMLAttributes<HTMLDivElement> & { paper: Paper }) {
+  return <div className={cn("on-paper bg-ground", className)} style={{ "--paper": papers[paper], ...style } as CSSProperties} {...rest} />;
 }

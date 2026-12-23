@@ -11,6 +11,7 @@ import {
   requireUser,
   stamp,
 } from "./lib";
+import { tokensOf } from "./push";
 import { paymentMethod } from "./schema";
 
 /** Turn an active reservation into a ticket (payment is simulated for now). */
@@ -84,9 +85,10 @@ export const checkout = mutation({
       is_read: false,
       link: "/(root)/(tabs)/ticket",
     });
-    if (user.push_tokens.length > 0) {
+    const tokens = await tokensOf(ctx, user._id);
+    if (tokens.length > 0) {
       await ctx.scheduler.runAfter(0, internal.push.send, {
-        tokens: user.push_tokens,
+        tokens,
         title: "Booking Confirmed!",
         body: `Your ticket for "${title}" is ready.`,
         data: { ticketId, screen: "ticket" },
@@ -125,6 +127,7 @@ export const mine = query({
             ? {
                 _id: event._id,
                 title: event.title,
+                category: event.category,
                 date: iso(event.date),
                 imageUrl: event.imageUrl ?? null,
                 ticket_categories: event.ticket_categories,
@@ -169,7 +172,9 @@ export const verify = mutation({
       ticket: {
         ...stamp(ticket),
         status: "Used" as const,
-        event_id: event ? { _id: event._id, title: event.title, date: iso(event.date) } : null,
+        event_id: event
+          ? { _id: event._id, title: event.title, category: event.category, date: iso(event.date) }
+          : null,
         seat_id: seat ? { _id: seat._id, number: seat.number } : null,
       },
     };

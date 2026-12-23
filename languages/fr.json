@@ -1,4 +1,7 @@
 {
-  "NSPhotoLibraryUsageDescription": "SinoTicket a besoin d'accéder à vos photos pour enregistrer vos billets.",
-  "NSPhotoLibraryAddUsageDescription": "SinoTicket a besoin d'accéder à votre galerie pour enregistrer vos billets."
+  "ios": {
+    "NSCameraUsageDescription": "SinoTicket utilise l’appareil photo pour lire le code des billets à l’entrée.",
+    "NSPhotoLibraryUsageDescription": "SinoTicket ouvre vos photos pour que vous puissiez choisir votre photo de profil.",
+    "NSPhotoLibraryAddUsageDescription": "SinoTicket enregistre l’image de votre billet dans vos photos."
+  }
 }

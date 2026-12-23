@@ -1,75 +1,73 @@
 import { initializeI18n } from "@/i18n";
 import { ClerkProvider, useAuth, useClerk } from "@clerk/expo";
-import { Syne_700Bold, Syne_800ExtraBold } from "@expo-google-fonts/syne";
+import { resourceCache } from "@clerk/expo/resource-cache";
+import { InstrumentSans_400Regular } from "@expo-google-fonts/instrument-sans/400Regular";
+import { InstrumentSans_500Medium } from "@expo-google-fonts/instrument-sans/500Medium";
+import { InstrumentSans_600SemiBold } from "@expo-google-fonts/instrument-sans/600SemiBold";
+import { InstrumentSans_700Bold } from "@expo-google-fonts/instrument-sans/700Bold";
 import { useFonts } from "expo-font";
 import * as NavigationBar from "expo-navigation-bar";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
-import { Stack } from "expo-router";
+import { Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useState } from "react";
-import { LogBox, Platform, Text, View } from "react-native";
-import { configureReanimatedLogger } from "react-native-reanimated";
+import { t } from "i18next";
+import { useCallback, useEffect, useState } from "react";
+import { LogBox, Platform, StyleSheet, Text, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import GlobalErrorBoundary, {
   ErrorBoundary,
 } from "../components/ErrorBoundary";
+import { OnlineProvider } from "@/context/OnlineContext";
 import { ThemeProvider, useTheme } from "../context/ThemeContext";
-import "../global.css";
 import { usePushNotifications } from "../hooks/usePushNotifications";
+import Intro from "../components/Intro";
 import UserSync from "../components/UserSync";
 import { tokenCache } from "../lib/auth";
-import { hideNativeSplash, isNativeSplashClaimed } from "../lib/splash";
+import { hideNativeSplash, setIntroRunning } from "../lib/splash";
 import { convex } from "../lib/convex";
+import { posterFonts } from "../theme/fonts";
+import { INK, font, papers } from "../theme/tokens";
 
 export { ErrorBoundary };
 
-// NativeWind's CSS-interop runtime (react-native-css-interop) reads/writes
-// shared values internally as part of its own style resolution on every
-// styled render - this predates Reanimated 4.5's stricter "strict mode"
-// render-purity checks and isn't something fixable in app code (confirmed:
-// already on NativeWind's latest stable release, no upstream fix yet).
-// Disabling only this check; other Reanimated warnings/errors still surface.
-configureReanimatedLogger({ strict: false });
-
 WebBrowser.maybeCompleteAuthSession();
+
+// The launch screen stays until something has been painted, see lib/splash.ts.
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
 
 LogBox.ignoreLogs(["Clerk:"]);
 
-// SplashManager: hides the native splash once fonts, i18n and Clerk are ready,
-// unless the animated intro has taken over that job.
-function SplashManager({
-  fontsLoaded,
-  i18nReady,
-}: {
-  fontsLoaded: boolean;
-  i18nReady: boolean;
-}) {
-  const { loaded: isClerkLoaded } = useClerk();
-
+/** Hides the launch screen when a link opened the app on some page, where no intro does it. See lib/splash.ts. */
+function useLaunchScreen(intro: boolean) {
+  const { loaded } = useClerk();
   useEffect(() => {
-    // Safety net: never keep the native splash up for more than 6 seconds.
+    if (loaded && !intro) hideNativeSplash();
+  }, [loaded, intro]);
+
+  // Safety net: never keep the launch screen up for more than 6 seconds.
+  useEffect(() => {
     const timeout = setTimeout(hideNativeSplash, 6000);
-
-    // When the animated intro is showing, it hides the native splash itself
-    // once its logo has painted (see lib/splash.ts).
-    if (fontsLoaded && i18nReady && isClerkLoaded && !isNativeSplashClaimed()) {
-      clearTimeout(timeout);
-      hideNativeSplash();
-    }
-
-    return () => {
-      clearTimeout(timeout);
-    };
-  }, [fontsLoaded, i18nReady, isClerkLoaded]);
-
-  return null;
+    return () => clearTimeout(timeout);
+  }, []);
 }
 
 function AppShell() {
-  const { isDark, colors } = useTheme();
+  const { isDark, c } = useTheme();
+  const segments = useSegments() as string[];
+  const [intro, setIntro] = useState(() => {
+    const first = segments.length === 0;
+    setIntroRunning(first);
+    return first;
+  });
+  useLaunchScreen(intro);
+  const endIntro = useCallback(() => {
+    setIntro(false);
+    setIntroRunning(false);
+  }, []);
 
   useEffect(() => {
     if (Platform.OS === "android") {
@@ -79,43 +77,33 @@ function AppShell() {
     }
   }, [isDark]);
 
-  // Initialize Push Notifications
   usePushNotifications();
+
   return (
-    <>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.background },
-        }}
-      >
-        <Stack.Screen name="index" options={{ animation: "fade" }} />
-        <Stack.Screen name="(auth)" options={{ animation: "fade" }} />
-        <Stack.Screen name="(root)" options={{ animation: "fade" }} />
-        <Stack.Screen
-          name="oauth-native-callback"
-          options={{ presentation: "transparentModal" }}
-        />
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.ground } }}>
+        <Stack.Screen name="index" options={{ animation: "none", contentStyle: { backgroundColor: papers.azur } }} />
+        {/* The first page is mounted under the intro. Afterwards, signing in or out cross-fades. */}
+        <Stack.Screen name="(auth)" options={{ animation: intro ? "none" : "fade", contentStyle: { backgroundColor: papers.azur } }} />
+        <Stack.Screen name="(root)" options={{ animation: intro ? "none" : "fade" }} />
+        <Stack.Screen name="oauth-native-callback" options={{ presentation: "transparentModal" }} />
         <Stack.Screen name="+not-found" />
       </Stack>
       <StatusBar style={isDark ? "light" : "dark"} />
-    </>
+      {intro && <Intro ready={segments.length > 0} seamless={segments.includes("welcome")} onFinish={endIntro} />}
+    </GestureHandlerRootView>
   );
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
-    Syne_700Bold,
-    Syne_800ExtraBold,
+  const [fontsLoaded, fontsFailed] = useFonts({
+    InstrumentSans_400Regular,
+    InstrumentSans_500Medium,
+    InstrumentSans_600SemiBold,
+    InstrumentSans_700Bold,
+    ...posterFonts,
   });
   const [i18nReady, setI18nReady] = useState(false);
-
-  useEffect(() => {
-    // Prevent the splash screen from auto-hiding before asset loading is complete.
-    SplashScreen.preventAutoHideAsync().catch(() => {
-      // Ignore if already prevented
-    });
-  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -139,43 +127,17 @@ export default function RootLayout() {
     };
   }, []);
 
-  if (!fontsLoaded || !i18nReady) {
+  if ((!fontsLoaded && !fontsFailed) || !i18nReady) {
     return null;
   }
 
+  // Only the person who builds the app ever sees this.
   if (!publishableKey) {
     return (
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          paddingHorizontal: 24,
-          backgroundColor: "#0f172a",
-        }}
-      >
-        <Text
-          selectable
-          style={{
-            color: "#ffffff",
-            fontSize: 18,
-            fontFamily: "Syne_700Bold",
-            textAlign: "center",
-          }}
-        >
-          Missing Clerk Publishable Key
-        </Text>
-        <Text
-          selectable
-          style={{
-            color: "#cbd5e1",
-            marginTop: 8,
-            textAlign: "center",
-            lineHeight: 22,
-          }}
-        >
-          Set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY for your EAS preview environment
-          and rebuild.
+      <View style={styles.config} onLayout={() => hideNativeSplash()}>
+        <Text style={[styles.words, { fontFamily: font.bold, fontSize: 18 }]}>{t("config.title")}</Text>
+        <Text selectable style={[styles.words, { fontFamily: font.regular }]}>
+          {t("config.text")}
         </Text>
       </View>
     );
@@ -183,15 +145,22 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
-      <ClerkProvider tokenCache={tokenCache} publishableKey={publishableKey}>
+      {/* With the resource cache Clerk starts without a network: tickets must open at the door, reception or not. */}
+      <ClerkProvider tokenCache={tokenCache} publishableKey={publishableKey} __experimental_resourceCache={resourceCache}>
         <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
-          <SplashManager fontsLoaded={fontsLoaded} i18nReady={i18nReady} />
-          <UserSync />
-          <GlobalErrorBoundary>
-            <AppShell />
-          </GlobalErrorBoundary>
+          <OnlineProvider>
+            <UserSync />
+            <GlobalErrorBoundary>
+              <AppShell />
+            </GlobalErrorBoundary>
+          </OnlineProvider>
         </ConvexProviderWithClerk>
       </ClerkProvider>
     </ThemeProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  config: { flex: 1, justifyContent: "center", gap: 8, paddingHorizontal: 24, backgroundColor: papers.azur },
+  words: { color: INK, fontSize: 16, lineHeight: 23, textAlign: "center" },
+});

@@ -1,10 +1,10 @@
 import { api } from "@/convex/_generated/api";
+import { useOnline } from "@/context/OnlineContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ConvexReactClient,
   useAction,
   useConvexAuth,
-  useConvexConnectionState,
   useMutation,
   useQueries,
 } from "convex/react";
@@ -33,6 +33,12 @@ export const convex = new ConvexReactClient(
 );
 
 const CACHE_PREFIX = "sinoticket_cache_";
+
+/** Forgets everything saved for offline use. The next person on this phone must not find the last one's tickets. */
+export const clearCache = async () => {
+  const keys = await AsyncStorage.getAllKeys();
+  await AsyncStorage.multiRemove(keys.filter((key) => key.startsWith(CACHE_PREFIX)));
+};
 
 /** Human-readable message from a Convex error (strips the transport noise). */
 export const errorMessage = (err: unknown): string => {
@@ -88,7 +94,7 @@ export const useLiveQuery = <Q extends FunctionReference<"query">>(
 ) => {
   type Result = FunctionReturnType<Q>;
   const { isAuthenticated } = useConvexAuth();
-  const connection = useConvexConnectionState();
+  const online = useOnline();
 
   const skip = args === "skip" || (!!options.authenticated && !isAuthenticated);
   const argsKey = args === "skip" ? "skip" : JSON.stringify(args);
@@ -131,16 +137,13 @@ export const useLiveQuery = <Q extends FunctionReference<"query">>(
   const fallback = cached && cached.key === storageKey ? cached.value : null;
   const data: Result | null = live !== undefined ? live : fallback;
   const waiting = live === undefined && !failed;
-
-  const refetch = useCallback(async () => {}, []);
+  const lost = waiting && !online;
 
   return {
     data,
-    loading: data === null && waiting,
-    error: failed && data === null ? errorMessage(result) : null,
-    isOffline: waiting && fallback !== null && !connection.isWebSocketConnected,
-    isRevalidating: waiting && !skip,
-    hasFetched: live !== undefined || failed,
-    refetch,
+    loading: data === null && waiting && online,
+    error: data !== null ? null : failed ? errorMessage(result) : lost ? "offline" : null,
+    /** What you see is the saved copy. */
+    isOffline: data !== null && lost,
   };
 };

@@ -1,22 +1,23 @@
 import LoadingScreen from "@/components/LoadingScreen";
-import { useAuth } from "@clerk/expo";
+import { useTheme } from "@/context/ThemeContext";
+import { useSession } from "@/lib/session";
 import { Redirect, Stack } from "expo-router";
-import React from "react";
 
-export default function Layout() {
-  const { isSignedIn, isLoaded } = useAuth();
+/** A shared link opens its page on top of the tabs, so there is always a way back into the app. */
+export const unstable_settings = { anchor: "(tabs)" };
 
-  if (!isLoaded) {
-    return <LoadingScreen />;
-  }
+export default function RootGroup() {
+  const session = useSession();
+  const { c } = useTheme();
 
-  if (!isSignedIn) {
-    return <Redirect href="/(auth)/welcome" />;
-  }
+  if (session === "wait") return <LoadingScreen />;
+  if (session === "out") return <Redirect href="/(auth)/welcome" />;
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.ground } }}>
       <Stack.Screen name="(tabs)" />
+      {/* The ticket is bought: there is no way back to the payment. */}
+      <Stack.Screen name="success" options={{ animation: "fade", gestureEnabled: false }} />
     </Stack>
   );
 }

@@ -1,7 +1,7 @@
 # SinoTicket — Architecture & Implementation Guide
 
 > **Version:** 1.0 | **Stack:** Expo · Convex · Clerk  
-> **Last updated:** November 2026
+> **Last updated:** December 2026
 
 ---
 
@@ -13,7 +13,7 @@
 4. [Frontend Architecture](#4-frontend-architecture)
    - 4.1 [Expo Router Navigation](#41-expo-router-navigation)
    - 4.2 [Authentication Flow](#42-authentication-flow)
-   - 4.3 [Theme System](#43-theme-system)
+   - 4.3 [Design System](#43-design-system)
    - 4.4 [Data Fetching Layer](#44-data-fetching-layer)
    - 4.5 [Screen Reference](#45-screen-reference)
    - 4.6 [Component Library](#46-component-library)
@@ -36,7 +36,7 @@
 
 - Browse and search upcoming events by title, date, and category
 - View event details with rich media, description, and venue info
-- Select ticket categories and specific seats
+- Select a kind of ticket and specific seats
 - Checkout and receive a digital ticket with a QR code
 - Manage their ticket wallet directly in the app
 
@@ -46,7 +46,7 @@ The system is split into two codebases inside a single monorepo:
 |---|---|---|
 | Mobile App | `/` (root) | Expo / React Native |
 | Backend | `/convex` | Convex (database, functions, file storage, scheduling) |
-| Admin Dashboard | `/admin-dashboard` | (Separate app) |
+| Admin Dashboard | `/admin-dashboard` | (Separate app, same look as the mobile app; its help, privacy and terms pages are public) |
 
 ### System Architecture
 
@@ -89,50 +89,31 @@ graph TD
 
 ```
 SinoTicket/
-├── app/                        # Expo Router file-based routing
-│   ├── _layout.tsx             # Root layout (Clerk + ThemeProvider + fonts)
-│   ├── index.tsx               # Entry redirect
+├── app/                        # Pages. The file name is the address (Expo Router)
+│   ├── _layout.tsx             # Fonts, language, theme, Clerk, Convex, launch film
+│   ├── index.tsx               # Decides where to start: home, welcome or onboarding
 │   ├── oauth-native-callback.tsx
-│   ├── (auth)/                 # Unauthenticated screens
-│   │   ├── _layout.tsx
-│   │   ├── welcome.tsx
-│   │   ├── onboarding.tsx
-│   │   ├── sign-in.tsx
-│   │   ├── sign-up.tsx
-│   │   ├── sign-up-phone.tsx
-│   │   └── forgot-password.tsx
-│   └── (root)/                 # Authenticated screens
-│       ├── _layout.tsx
-│       ├── checkout.tsx
-│       ├── seat-selection.tsx
-│       ├── success.tsx
-│       ├── notifications.tsx   # In-app notifications inbox
-│       ├── event/[id].tsx      # Dynamic event detail page
-│       └── (tabs)/             # Bottom tab bar screens
-│           ├── _layout.tsx     # NativeTabs definition
-│           ├── home.tsx
-│           ├── ticket.tsx
-│           ├── history.tsx
-│           └── profile.tsx
-├── components/                 # Shared UI components
-│   ├── Booking/                # Booking-specific components
-│   │   ├── QuantitySelector.tsx
-│   │   ├── SummaryBar.tsx
-│   │   └── TicketCategoryCard.tsx
-│   ├── CustomButton.tsx
-│   ├── InputField.tsx
-│   ├── LoadingScreen.tsx
-│   └── PromoCarousel.tsx
-├── constants/
-│   └── colors.ts               # Centralized theme color tokens
-├── context/
-│   └── ThemeContext.tsx        # ThemeProvider + useTheme hook
-├── hooks/
-│   ├── useSocialAuth.ts        # Google OAuth via Clerk
-│   └── useWarmUpBrowser.ts    # Expo WebBrowser pre-warming
-├── lib/
-│   ├── auth.ts                 # Clerk token cache (SecureStore)
-│   └── convex.ts               # Convex client + useLiveQuery / useApiMutation
+│   ├── (auth)/                 # Signed out
+│   │   ├── onboarding.tsx  welcome.tsx
+│   │   └── sign-in.tsx  sign-up.tsx  forgot-password.tsx
+│   └── (root)/                 # Signed in
+│       ├── (tabs)/             # home.tsx  ticket.tsx  history.tsx  profile.tsx
+│       ├── event/[id].tsx      # Event page and choice of ticket
+│       ├── seat-selection.tsx  checkout.tsx  success.tsx
+│       ├── notifications.tsx  personal-info.tsx
+│       └── scanner.tsx         # Admins only
+├── components/
+│   ├── ui/                     # Building blocks: text, buttons, fields, posters, prints, 3D
+│   ├── auth/  event/  home/  profile/  seats/  ticket/
+│   └── Intro.tsx  LoadingScreen.tsx  ErrorBoundary.tsx  UserSync.tsx
+├── theme/                      # Colours, type sizes, poster setting, the shape of a ticket
+├── context/                    # ThemeContext, OnlineContext
+├── hooks/                      # Google sign-in, push notifications, tilt, screen brightness…
+├── lib/                        # Convex client, session, dates and prices, haptics…
+├── i18n/                       # English and French
+├── languages/                  # Permission texts of the phone, in both languages
+├── assets/                     # 3d/ (rendered objects), prints/ (stand-in photographs), fonts/, icons/
+├── design/                     # The scripts that make those assets. See docs/DESIGN.md
 ├── convex/
 │   ├── schema.ts               # Tables + indexes
 │   ├── auth.config.ts          # Clerk as the JWT issuer
@@ -153,18 +134,21 @@ SinoTicket/
 ### Frontend
 | Package | Version | Purpose |
 |---|---|---|
-| `expo` | ~54.0 | Cross-platform runtime |
-| `expo-router` | ~6.0 | File-based navigation |
-| `expo-blur` | ~15.0 | Glassmorphism BlurView |
-| `expo-linear-gradient` | latest | Image gradient overlays |
-| `expo-auth-session` | ~7.0 | OAuth redirect handling |
-| `@clerk/expo` | ^3.1 | Authentication provider |
-| `react-native-reanimated` | ~4.1 | Animations and transitions |
-| `react-native-safe-area-context` | ~5.6 | Safe area insets |
-| `nativewind` / `tailwindcss` | 4.x / 3.x | Utility CSS classes |
-| `@expo/vector-icons` | ^15 | Ionicons, MaterialIcons |
-| `expo-secure-store` | ~15.0 | Persistent secure storage |
-| `expo-image-picker` | ~16.0 | Device photo library access |
+| `expo` / `react-native` | 57 / 0.86 | Cross-platform runtime |
+| `expo-router` | 57 | File-based navigation, native tab bar, zoom transition |
+| `@clerk/expo` | 3 | Sign-in |
+| `react-native-reanimated` + `react-native-worklets` | 4.5 | Motion, on the UI thread |
+| `react-native-gesture-handler` | 2.32 | Pulling, turning and swiping tickets |
+| `@shopify/react-native-skia` | 2.6 | Prints photographs in one ink, draws tickets |
+| `expo-image` | 57 | Pictures and the frames of turning 3D objects |
+| `expo-camera` | 57 | Ticket scanner |
+| `expo-notifications` | 57 | Push notifications |
+| `expo-secure-store` | 57 | Session, language and theme |
+| `@react-native-async-storage/async-storage` | 2.2 | Events and tickets for use without a network |
+| `i18next` + `react-i18next` | 26 / 17 | English and French |
+| `react-native-qrcode-svg`, `react-native-view-shot` | 6 / 5 | The code on a ticket, and saving it as a picture |
+
+Styling is plain `StyleSheet` with the tokens in `theme/`. There is no CSS framework.
 
 ### Backend
 | Package | Version | Purpose |
@@ -196,13 +180,17 @@ The app uses **file-based routing** via Expo Router. The navigation tree:
 **Root layout (`app/_layout.tsx`)** wraps everything in:
 ```
 ThemeProvider
-  └── ClerkProvider (+ tokenCache using SecureStore)
+  └── ClerkProvider (session in SecureStore, and a resource cache so that it starts without a network)
         └── ConvexProviderWithClerk (sends the Clerk session to Convex)
-              ├── SplashManager
-              ├── UserSync (creates/refreshes the user's Convex row after sign-in)
-              └── GlobalErrorBoundary
-                    └── AppShell (Stack navigator + StatusBar)
+              └── OnlineProvider (is Convex reachable?)
+                    ├── UserSync (creates/refreshes the user's Convex row after sign-in)
+                    └── GlobalErrorBoundary
+                          └── AppShell (Stack navigator, status bar, launch film)
 ```
+
+- `useSession()` (`lib/session.ts`) says `"in"`, `"out"` or `"wait"`. `app/(root)/_layout.tsx` sends visitors to the welcome page. Without a network, whoever was signed in last time gets in and finds their saved tickets.
+- `app/index.tsx` chooses the first page: onboarding, welcome or home. When the app was opened by tapping "Your ticket is ready", it is the wallet, at that ticket (`tappedTicket()` in `hooks/usePushNotifications.ts`).
+- Links into the app open on top of the tabs, so there is always a way back (`unstable_settings.anchor`).
 
 ### 4.2 Authentication Flow
 
@@ -212,48 +200,24 @@ Authentication uses **Clerk** with the `@clerk/expo` SDK.
 **Sign-in:** Email/password or Google OAuth → session set via `setActive()`  
 **MFA:** If the account requires second-factor, the app sends an email code and verifies it
 
-**Google OAuth** is handled via `useSocialAuth` hook:
-```ts
-const { createdSessionId, setActive } = await startSSOFlow({ strategy: "oauth_google", redirectUrl });
-if (createdSessionId) await setActive({ session: createdSessionId });
-// UserSync then calls users.store to create/refresh the Convex user row
-```
+**Google** is handled by `hooks/useGoogle.ts`, with Clerk's `startSSOFlow({ strategy: "oauth_google" })`. `UserSync` then calls `users.store` to create or refresh the Convex row.
 
-Sessions are cached with `expo-secure-store` via `lib/auth.ts`:
-```ts
-export const tokenCache = {
-  getToken: (key) => SecureStore.getItemAsync(key),
-  saveToken: (key, value) => SecureStore.setItemAsync(key, value),
-}
-```
+`lib/clerkError.ts` turns Clerk's errors into sentences a person can act on, next to the field they belong to. A form that gets no answer gives up after 15 seconds and says so.
+
+Sessions are kept in `expo-secure-store` through the `tokenCache` in `lib/auth.ts`.
 
 After successful auth, users are navigated to `/(root)/(tabs)/home`.
 
-### 4.3 Theme System
+### 4.3 Design System
 
-The app has a full **dark/light mode** system persisted across launches.
+The look, its rules and how to extend it are described in **[docs/DESIGN.md](docs/DESIGN.md)**. In short: one black ink on coloured paper, one paper per kind of event, neutral ground around it.
 
-**`constants/colors.ts`** — Central color palette:
+- **`theme/tokens.ts`** holds every colour, size and radius.
+- **`context/ThemeContext.tsx`** gives components their colours by role, and keeps the choice between light, dark and automatic in SecureStore (`sinoticket_theme`). The parts drawn by the phone itself, such as the tab bar, alerts and the keyboard, follow that choice.
 
-| Token | Light | Dark | Usage |
-|---|---|---|---|
-| `background` | `#FFFFFF` | `#0F172A` | Screen backgrounds |
-| `card` | `#F8FAFC` | `#1E293B` | Cards, modals |
-| `text` | `#0F172A` | `#F1F5F9` | Primary text |
-| `subtext` | `#64748B` | `#94A3B8` | Secondary text |
-| `primary` | `#0286FF` | `#0286FF` | CTA buttons, icons |
-| `primaryLight` | `rgba(2,134,255,0.10)` | `rgba(2,134,255,0.18)` | Soft tinted backgrounds |
-| `seatAvailable` | `#E2E8F0` | `#334155` | Seat map |
-| `seatSelected` | `#0286FF` | `#0286FF` | Selected seat |
-| `seatBooked` | `#EF4444` | `#DC2626` | Taken seat |
-
-**`context/ThemeContext.tsx`** — React context providing `colors`, `theme`, `isDark`, and `toggleTheme()`.
-
-The theme is **persisted** via `SecureStore` under the key `sinoticket_theme`. On first load, it defaults to the OS appearance via `useColorScheme()`.
-
-Usage in any component:
-```ts
-const { colors, isDark } = useTheme();
+```tsx
+const { c, isDark } = useTheme();   // c.ground, c.panel, c.text, c.soft, c.solid…
+<OnPaper paper={paperOf(event.category)}>…</OnPaper>   // inside, everything is printed in ink
 ```
 
 ### 4.4 Data Fetching Layer
@@ -264,7 +228,7 @@ const { colors, isDark } = useTheme();
 |---|---|
 | `convex` | The shared `ConvexReactClient` (reads `EXPO_PUBLIC_CONVEX_URL`). Use `convex.query(...)` / `convex.mutation(...)` for one-off calls |
 | `api` | Typed references to the backend functions, e.g. `api.events.list` |
-| `useLiveQuery(ref, args, options?)` | Live query with an offline cache. Returns `{ data, loading, error, isOffline, refetch }`; `data` updates by itself when the database changes. `{ authenticated: true }` waits for the Clerk session |
+| `useLiveQuery(ref, args, options?)` | Live query with an offline cache. Returns `{ data, loading, error, isOffline }`; `data` updates by itself when the database changes, so there is nothing to refetch. `{ authenticated: true }` waits for the Clerk session |
 | `useApiMutation(ref)` / `useApiAction(ref)` | Like `useMutation` / `useAction`, but errors carry a clean message for `Alert.alert` |
 | `errorMessage(err)` | Extracts the readable message from a Convex error |
 
@@ -282,90 +246,71 @@ await checkout({ reservation_id, payment_method: "Card" });
 
 `app/_layout.tsx` wraps the app in `ConvexProviderWithClerk`, and `components/UserSync.tsx` creates/refreshes the user's row in Convex after sign-in.
 
-**Search debouncing** is done at the component level on the Home screen with a 500ms timeout.
+**Offline.** Results are saved in AsyncStorage as they arrive, under `sinoticket_cache_…`, and shown when Convex can't be reached; `isOffline` is then true. Signing out deletes them. `useOnline()` (`context/OnlineContext.tsx`) tells whether Convex is reachable, and says no only after a few seconds of silence, so a short gap doesn't flash a warning.
 
 ### 4.5 Screen Reference
 
 #### Home (`/(tabs)/home.tsx`)
-- Live query `api.events.list` with `search`, `category`, `page`, `limit`
-- Shows promo carousel (`PromoCarousel`) for "All" category with no search
-- **Featured events**: top 3 as horizontal snap scroll cards (260x320, full bleed image)
-- **More Events**: remaining events as vertical list rows with image thumbnail and metadata
+- Live query `api.events.list`. Category and search filter the loaded events on the phone, so they answer at once and work offline
+- The next six events hang as posters in a deck, the others follow as a list. Your own next event is a ticket below the deck
+- Search looks in the title, venue, line-up and description, and ignores accents
 
-#### Event Detail (`/(root)/event/[id].tsx`)
-- Live query `api.events.get`
-- **Hero Section**: full-width image, `LinearGradient` fade into theme background color
-- **Back + Share** buttons: circular `BlurView` glassmorphic overlays at top
-- **Date Badge**: `BlurView` card overlaid on image bottom-right
-- **Info Row**: Shows start time. Inline **Tickets Pricing** block displays immediately below.
-- **Description** + **Location** map placeholder image
-- **Floating CTA**: absolute bottom bar with `LinearGradient` + green "Book Now" pill
-- Tap "Book Now" → bottom-sheet modal for ticket category + quantity selection, then → `seat-selection`
+#### Event (`/(root)/event/[id].tsx`)
+- Live query `api.events.get`; the poster you tapped grows into the page
+- Poster, choice of ticket with the places left, description, line-up in stage order, and the venue with a link to the map
+- "Choose my seat" → `seat-selection` with `event_id` and `category_id`
 
-#### Ticket Wallet (`/(tabs)/ticket.tsx`)
-- Live query `api.tickets.mine` (signed-in), cached offline under `active_tickets`
-- Shows active tickets for upcoming events; each expands to a QR code containing the ticket code
-- Tickets can be downloaded as an image (`DownloadableTicket`)
-
-#### History (`/(tabs)/history.tsx`)
-- `api.tickets.mine`, all tickets newest first, pull-to-refresh
-
-#### Notifications (`/(root)/notifications.tsx`)
-- Accessed via the bell icon in `AppHeader` (live unread count from `api.notifications.unreadCount`)
-- Loads `api.notifications.list`; marks read with `notifications.markRead` / `markAllRead`
-- Optimistic UI updates for "Mark as Read" and "Mark All as Read"
-
-#### Seat Selection (`/(root)/seat-selection.tsx`)
-- Receives params: `event_id`, `section_id`, `event_title`, `category_name`, initial `quantity` and `price`
-- Live query `api.seats.list` with `event_id`: seats turn reserved/booked on every phone as soon as someone else holds or buys them
-- Supports selection of up to 10 seats; pre-selects seats the user already holds (`api.reservations.mine`)
-- "Continue" calls `reservations.reserve` for each seat (15-minute hold), then → `/checkout`
+#### Seat selection (`/(root)/seat-selection.tsx`)
+- Live query `api.seats.list` with `event_id`: seats change on every phone as soon as someone else holds or buys them, in blocks of 400
+- Up to 10 seats. Seats the user already holds (`api.reservations.mine`) are chosen from the start; tapping one again gives it back (`reservations.cancel`)
+- "Hold my seats" calls `reservations.reserve` for each seat (15-minute hold), then → `checkout`. If one was taken in the meantime, it says which
 
 #### Checkout (`/(root)/checkout.tsx`)
-- Displays order summary and payment method (Mobile Money / Card, simulated)
-- Calls `tickets.checkout` for each reservation: records the payment, issues the ticket + QR code, sends a notification
-- On success → `/success` screen
+- Order, countdown of the hold, and payment method (Mobile Money / card, simulated)
+- Calls `tickets.checkout` for each reservation: records the payment, issues the ticket and its code, sends a notification. After a partial failure only the unpaid seats are sent again
 
-#### Scanner (`/(root)/scanner.tsx`) — admins only
-- Reads a ticket QR code with the camera and calls `tickets.verify`, which marks the ticket `Used`
+#### Success (`/(root)/success.tsx`)
+- The ticket comes out of a printer; pulling it off opens the wallet
 
-#### Personal Information (`/(root)/personal-info.tsx`)
-- Manages user's name, phone number, and avatar image
-- Name and avatar are saved to Clerk (`user.update`, `user.setProfileImage`); name, phone and the avatar URL are saved to Convex with `users.update`
-- `AppHeader` and `Profile` read `api.users.me` live, so changes show everywhere immediately
+#### Wallet (`/(tabs)/ticket.tsx`)
+- Live query `api.tickets.mine`, saved on the phone under `active_tickets`
+- Shows tickets until 12 hours after the start. Tapping one turns it over to its QR code, which opens by itself from 3 hours before the start; the screen then goes to full brightness
+- When the ticket is scanned, "You're in" is stamped on it live. A ticket can be saved as a picture
+- Accepts `event` or `ticket` as a parameter, to open on that ticket (used by notifications)
+
+#### History (`/(tabs)/history.tsx`)
+- The same query. Used tickets are torn and in colour; unused and refunded ones are grey. The seats of one evening are one ticket
+
+#### Notifications (`/(root)/notifications.tsx`)
+- Live query `api.notifications.list`; everything counts as read once it has been seen (`notifications.markAllRead`)
+
+#### Scanner (`/(root)/scanner.tsx`), admins only
+- Reads a code with the camera and calls `tickets.verify`, which marks the ticket `Used`
+- The answer fills the screen: let in, already used, refunded, or unknown. It never queues a check: without a network it says so
+
+#### Personal details (`/(root)/personal-info.tsx`)
+- Name and photo are saved to Clerk (`user.update`, `user.setProfileImage`); name, phone and the address of the photo also to Convex with `users.update`
 
 ### 4.6 Component Library
 
-| Component | Location | Purpose |
-|---|---|---|
-| `InputField` | `components/InputField.tsx` | Styled text input with icon and label |
-| `CustomButton` | `components/CustomButton.tsx` | Themed pressable button with loading state |
-| `PromoCarousel` | `components/PromoCarousel.tsx` | Auto-scrolling banner carousel on Home |
-| `LoadingScreen` | `components/LoadingScreen.tsx` | Full-screen loading indicator |
-| `TicketCategoryCard` | `components/Booking/TicketCategoryCard.tsx` | Selectable ticket tier card in modal |
-| `QuantitySelector` | `components/Booking/QuantitySelector.tsx` | Increment/decrement quantity row |
-| `SummaryBar` | `components/Booking/SummaryBar.tsx` | Sticky bottom bar with price + CTA button |
+The building blocks are in `components/ui/`:
+
+| Component | Purpose |
+|---|---|
+| `Screen`, `TopBar`, `FormPage` | The frame of a page. `FormPage` fits a whole form on a small phone |
+| `Txt`, `PosterTitle`, `PosterText` | Text, and titles set like a poster: every line fills the width |
+| `Press`, `Button`, `TextLink`, `RoundButton`, `TicketButton` | Everything you can press. `TicketButton` is the one that buys |
+| `Field`, `CodeField`, `Segments`, `Rows` | Forms and settings |
+| `Print`, `Picture`, `Spin3D` | Photographs in one ink, 3D objects, and 3D objects that turn |
+| `Nothing`, `Failed`, `Note`, `Bone`, `Holes` | Empty, gone wrong, notice, loading |
+
+The others live in the folder of the page they belong to: `components/ticket/`, `seats/`, `event/`, `home/`, `auth/`, `profile/`.
 
 ### 4.7 Native Tab Bar
 
-The tab bar uses **`expo-router/unstable-native-tabs`** (`NativeTabs`) — a platform-native implementation:
-- **iOS**: uses `UITabBar` with SF Symbols
-- **Android**: uses Material Design bottom navigation with `MaterialIcons` via `VectorIcon`
+The tab bar is the one of the phone, through `NativeTabs` from **`expo-router/unstable-native-tabs`**: `UITabBar` with SF Symbols on iOS, Material navigation with `MaterialIcons` on Android. See `app/(root)/(tabs)/_layout.tsx`.
 
-```tsx
-import { NativeTabs, Icon, Label, VectorIcon } from 'expo-router/unstable-native-tabs';
-import { MaterialIcons } from '@expo/vector-icons';
-
-<NativeTabs>
-  <NativeTabs.Trigger name="home">
-    <Icon sf="house" androidSrc={<VectorIcon family={MaterialIcons} name="home" />} />
-    <Label>Home</Label>
-  </NativeTabs.Trigger>
-  // ... ticket, history, profile
-</NativeTabs>
-```
-
-> Note: `Icon` and `Label` are imported directly from `expo-router/unstable-native-tabs`, NOT as properties of `NativeTabs.Trigger`. The `md="..."` prop is not supported; use `androidSrc` with `VectorIcon` instead.
+It lies on top of the page, so pages in the tabs ask `useTabArea()` (`hooks/useTabArea.ts`) how much room is left above and below.
 
 ---
 
@@ -393,6 +338,7 @@ erDiagram
     USER ||--o{ RESERVATION : "user_id"
     USER ||--o{ TICKET : "attendee_id"
     USER ||--o{ NOTIFICATION : "user_id"
+    USER ||--o{ PUSH_TOKEN : "user_id (signed in on)"
     VENUE ||--o{ EVENT : "venue_id"
     VENUE ||--o{ SECTION : "venue_id"
     SECTION ||--o{ SEAT : "section_id"
@@ -415,6 +361,10 @@ erDiagram
         string title
         string type "SYSTEM/BOOKING/PROMO"
         boolean is_read
+    }
+    PUSH_TOKEN {
+        Id _id PK
+        string token "one row per phone"
     }
     EVENT {
         Id _id PK
@@ -456,7 +406,7 @@ erDiagram
 { user_id, email, name, profile_photo, phone_number,
   role, preferences, is_verified, push_tokens, last_login }
 ```
-> `user_id` is the Clerk user ID. `role` mirrors Clerk's `publicMetadata.role` and is refreshed on every sign-in.
+> `user_id` is the Clerk user ID. `role` mirrors Clerk's `publicMetadata.role` and is refreshed on every sign-in. `push_tokens` is no longer used, see [Push token](#push-token-one-row-per-phone).
 
 #### Event
 ```js
@@ -507,6 +457,15 @@ erDiagram
 { user_id, title, message, type: ['SYSTEM','BOOKING','PROMO'], is_read, link }
 ```
 
+#### Push token *(one row per phone)*
+```js
+{ token, user_id (->User) }
+```
+> A phone gets the push messages of one person: whoever signed in on it last.
+> - **Every start** while signed in, the app sends the phone's token (`users.update({ push_token })`). That takes it away from anyone who had it before.
+> - **Signing out** first gives it back (`push.unregister`, called by `forgetPhone()` in `hooks/usePushNotifications.ts`). After 3 seconds without an answer the app signs out anyway.
+> - **Phones that are gone** are dropped when Expo reports `DeviceNotRegistered`, either at once or in the receipts that `convex/push.ts` asks for 15 minutes later.
+
 ### 5.3 Functions
 
 | Function | Type | Auth | Description |
@@ -533,6 +492,7 @@ erDiagram
 | `users.list` | query | Admin | All users |
 | `notifications.list` / `unreadCount` | query | User | In-app notifications |
 | `notifications.markRead` / `markAllRead` | mutation | User | Mark as read |
+| `push.unregister` | mutation | User | Signing out: this phone stops getting the user's push messages |
 | `dashboard.stats` | query | Admin | Dashboard totals and revenue chart |
 | `files.generateUploadUrl` / `getUrl` | mutation | Admin | Event image upload |
 
@@ -616,7 +576,7 @@ CLERK_SECRET_KEY=sk_test_...                                    # lets Convex re
 
 ## 8. Skills & Agent Setup
 
-The project uses **Expo AI Agent Skills** installed via `npx skills add expo/skills`. All 10 official skills from `https://github.com/expo/skills.git` are installed to `.agents/skills/`:
+If you work with an AI coding agent, Expo's own skills help it: `npx skills add expo/skills` puts them in `.agents/skills/`. That folder is not in git, so everyone adds them once. The useful ones for this project:
 
 | Skill | Purpose |
 |---|---|
@@ -626,7 +586,6 @@ The project uses **Expo AI Agent Skills** installed via `npx skills add expo/ski
 | `expo-deployment` | iOS / Android / Web deployment |
 | `expo-dev-client` | Distribution and dev build setup |
 | `expo-module` | Writing native Expo modules (Swift/Kotlin) |
-| `expo-tailwind-setup` | NativeWind v5 / Tailwind CSS v4 setup |
 | `native-data-fetching` | React Query, SWR, fetch patterns |
 | `upgrading-expo` | SDK upgrade guide |
 | `use-dom` | Expo DOM components (web in native) |
@@ -636,10 +595,11 @@ The project uses **Expo AI Agent Skills** installed via `npx skills add expo/ski
 ## 9. Known Patterns & Conventions
 
 ### Styling
-- **Expo screens**: inline style objects — no separate StyleSheet file unless complex
-- **Auth screens**: mix of NativeWind (`className=`) and inline styles for dynamic theming
-- **Colors**: always referenced via `const { colors } = useTheme()` — never hardcoded
-- **Typography**: primary font is `Syne_700Bold` loaded via `@expo-google-fonts/syne`
+- `StyleSheet.create` at the end of the file, for everything that doesn't depend on the theme
+- **Colours** always come from `const { c } = useTheme()`, never as a hex value in a component
+- **Texts** always come from `t("…")`; the compiler checks the key
+- **Motion** uses `transform` and `opacity` on the UI thread, and respects "Reduce motion"
+- The React Compiler is on: no `useMemo`/`useCallback` for speed alone, no refs read while rendering
 
 ### Navigation
 - Use `useRouter()` from `expo-router` for programmatic navigation
@@ -655,20 +615,6 @@ The project uses **Expo AI Agent Skills** installed via `npx skills add expo/ski
 - Backend functions fail with `fail("message")` (a `ConvexError`); successful calls just return data
 - `useApiMutation` / `errorMessage(err)` give the UI the plain message
 - `useLiveQuery` exposes failures as `error` instead of throwing
-
-### Glassmorphism Pattern (Event Detail)
-```tsx
-<BlurView
-  intensity={isDark ? 50 : 80}
-  tint={isDark ? "dark" : "light"}
-  style={{ borderRadius: 24, overflow: 'hidden' }}
->
-  {/* content */}
-</BlurView>
-```
-- `intensity` adapts to dark/light — higher in light mode for visible frosting effect
-- Always set `overflow: 'hidden'` on `BlurView` to clip border radius correctly
-- For the LinearGradient hero fade: use `isDark ? 'rgba(0,0,0,0.8)' : 'rgba(255,255,255,0.9)'` as the middle stop so it blends naturally into the theme background in both modes
 
 ---
 

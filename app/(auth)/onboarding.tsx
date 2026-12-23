@@ -1,298 +1,214 @@
-import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-import { useRef, useState } from "react";
+import { ratio } from "@/assets/3d";
+import { Button } from "@/components/ui/Button";
+import { PosterTitle } from "@/components/ui/PosterTitle";
+import { Press } from "@/components/ui/Press";
+import { Screen } from "@/components/ui/Screen";
+import { Spin3D, loadTurn } from "@/components/ui/Spin3D";
+import { Txt } from "@/components/ui/Txt";
+import { OnPaper } from "@/context/ThemeContext";
+import { useTilt } from "@/hooks/useTilt";
+import { thud, tick } from "@/lib/haptics";
+import { markOnboardingSeen } from "@/lib/onboarding";
+import { useIntroRunning } from "@/lib/splash";
+import { GUTTER, INK, papers, type Paper } from "@/theme/tokens";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  FlatList,
-  Image,
-  Text,
-  TouchableOpacity,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, {
-  Extrapolation,
-  SharedValue,
-  interpolate,
+  Easing,
+  interpolateColor,
+  useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
+  useDerivedValue,
+  useReducedMotion,
   useSharedValue,
+  withDelay,
+  withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
-import CustomButton from "@/components/CustomButton";
-import { onboarding } from "@/constants";
-import { useTheme } from "@/context/ThemeContext";
-import { markOnboardingSeen } from "@/lib/onboarding";
+const PAGES = [
+  { key: "one", paper: "azur", turn: "arch", size: 0.86 },
+  { key: "two", paper: "rose", turn: "row", size: 1.3 },
+  { key: "three", paper: "pelouse", turn: "tear", size: 0.93 },
+] as const satisfies readonly { key: string; paper: Paper; turn: "arch" | "row" | "tear"; size: number }[];
+const GROUNDS = PAGES.map((p) => papers[p.paper]);
+const LAST = PAGES.length - 1;
+/** Halfway into the last page the stub comes off. */
+const TORN = 1.55;
 
-type OnboardingSlide = {
-  id: number;
-  title: string;
-  description: string;
-  image: any;
-};
+/** One object on the stage. It crosses a little faster than the words, so it seems to stand in front of them. */
+function Prop({ index, at, tilt, height, covered, label }: { index: number; at: SharedValue<number>; tilt: SharedValue<number>; height: number; covered: boolean; label?: string }) {
+  const { width } = useWindowDimensions();
+  const still = useReducedMotion();
+  const page = PAGES[index];
+  const size = Math.min(width * page.size, height * ratio[page.turn]);
+  const arrive = useSharedValue(index === 0 && !still ? 0 : 1);
 
-const OnboardingDot = ({
-  index,
-  width,
-  scrollX,
-}: {
-  index: number;
-  width: number;
-  scrollX: SharedValue<number>;
-}) => {
-  const { colors } = useTheme();
-  const dotStyle = useAnimatedStyle(() => {
-    const dotWidth = interpolate(
-      scrollX.value,
-      [(index - 1) * width, index * width, (index + 1) * width],
-      [15, 28, 15],
-      Extrapolation.CLAMP,
-    );
-    const opacity = interpolate(
-      scrollX.value,
-      [(index - 1) * width, index * width, (index + 1) * width],
-      [0.35, 1, 0.35],
-      Extrapolation.CLAMP,
-    );
-
-    return {
-      width: dotWidth,
-      opacity,
+  useEffect(() => {
+    let alive = true;
+    loadTurn(page.turn)
+      .then(() => alive && !covered && arrive.set(withTiming(1, { duration: 1000, easing: Easing.out(Easing.cubic) })))
+      .catch(() => {});
+    return () => {
+      alive = false;
     };
-  });
+  }, [arrive, covered, page.turn]);
 
-  return (
-    <Animated.View
-      style={[dotStyle, { backgroundColor: colors.primary }]}
-      className="mx-1 h-2 rounded-full"
-    />
+  const progress = useDerivedValue(() => {
+    if (index === 2) return still ? 1 : (at.value - 1.25) / 0.75;
+    if (still) return 0.5;
+    if (index === 1) return at.value / 2 + tilt.value * 0.16;
+    return 0.5 + at.value * 0.5 + tilt.value * 0.22 - (1 - arrive.value) * 0.42;
+  });
+  const place = useAnimatedStyle(() =>
+    still
+      ? { opacity: 1 - Math.min(1, Math.abs(index - at.value) * 1.6) }
+      : { transform: [{ translateX: (index - at.value) * width * 1.18 }] },
   );
-};
-
-const OnboardingItem = ({
-  item,
-  index,
-  scrollX,
-  screenWidth,
-}: {
-  item: OnboardingSlide;
-  index: number;
-  scrollX: SharedValue<number>;
-  screenWidth: number;
-}) => {
-  const { colors } = useTheme();
-  const headerSize = Math.max(30, Math.min(38, screenWidth * 0.08));
-  const bodySize = Math.max(15, Math.min(18, screenWidth * 0.043));
-
-  const imageStyle = useAnimatedStyle(() => {
-    const translateX = interpolate(
-      scrollX.value,
-      [
-        (index - 1) * screenWidth,
-        index * screenWidth,
-        (index + 1) * screenWidth,
-      ],
-      [60, 0, -60],
-      Extrapolation.CLAMP,
-    );
-    const scale = interpolate(
-      scrollX.value,
-      [
-        (index - 1) * screenWidth,
-        index * screenWidth,
-        (index + 1) * screenWidth,
-      ],
-      [0.88, 1, 0.88],
-      Extrapolation.CLAMP,
-    );
-    const opacity = interpolate(
-      scrollX.value,
-      [
-        (index - 1) * screenWidth,
-        index * screenWidth,
-        (index + 1) * screenWidth,
-      ],
-      [0.3, 1, 0.3],
-      Extrapolation.CLAMP,
-    );
-
-    return {
-      transform: [{ translateX }, { scale }],
-      opacity,
-    };
-  });
-
-  const textStyle = useAnimatedStyle(() => {
-    const opacity = interpolate(
-      scrollX.value,
-      [
-        (index - 0.5) * screenWidth,
-        index * screenWidth,
-        (index + 0.5) * screenWidth,
-      ],
-      [0, 1, 0],
-      Extrapolation.CLAMP,
-    );
-    const translateY = interpolate(
-      scrollX.value,
-      [
-        (index - 0.5) * screenWidth,
-        index * screenWidth,
-        (index + 0.5) * screenWidth,
-      ],
-      [24, 0, 24],
-      Extrapolation.CLAMP,
-    );
-
-    return {
-      opacity,
-      transform: [{ translateY }],
-    };
-  });
 
   return (
-    <View style={{ width: screenWidth }} className="px-6 pb-4 pt-2">
-      <Animated.View
-        style={imageStyle}
-        className="h-[50%] w-full items-center justify-center mt-10 mb-10"
-      >
-        <Image
-          source={item.image}
-          className="h-full w-full"
-          resizeMode="contain"
-        />
-      </Animated.View>
+    <Animated.View style={[StyleSheet.absoluteFill, styles.prop, place]} accessibilityElementsHidden={!label} importantForAccessibility={label ? "auto" : "no-hide-descendants"}>
+      <Spin3D name={page.turn} width={size} progress={progress} label={label} />
+    </Animated.View>
+  );
+}
 
-      <Animated.View
-        style={textStyle}
-        className="w-full items-center justify-center px-1"
-      >
-        <Text
-          style={{ fontSize: headerSize, color: colors.text }}
-          className="text-center font-syne font-extrabold leading-tight"
-        >
-          {item.title}
-        </Text>
-
-        <Text
-          style={{ fontSize: bodySize, color: colors.subtext }}
-          className="mb-7 mt-4 px-4 text-center font-medium leading-7"
-        >
-          {item.description}
-        </Text>
-      </Animated.View>
+/** How far you are: the three holes of the ticket, punched one after the other. */
+function Punch({ index, at }: { index: number; at: SharedValue<number> }) {
+  const fill = useAnimatedStyle(() => {
+    const p = Math.max(0, Math.min(1, at.value - index + 1));
+    return { opacity: p, transform: [{ scale: 0.4 + p * 0.6 }] };
+  });
+  return (
+    <View style={styles.hole}>
+      <Animated.View style={[styles.punched, fill]} />
     </View>
   );
-};
+}
 
-const OnboardingScreen = () => {
+export default function Onboarding() {
   const { t } = useTranslation();
-  const { width } = useWindowDimensions();
-  const flatListRef = useRef<FlatList>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const scrollX = useSharedValue(0);
-  const { theme, colors } = useTheme();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const compact = height < 720;
+  const scroller = useAnimatedRef<Animated.ScrollView>();
+  const tilt = useTilt();
+  const at = useSharedValue(0);
+  const [page, setPage] = useState(0);
+  const covered = useIntroRunning();
 
-  const translatedSlides: OnboardingSlide[] = onboarding.map((slide, index) => {
-    const key = `onboarding.slide${index + 1}`;
-    return {
-      ...slide,
-      title: t(`${key}.title`),
-      description: t(`${key}.description`),
-    };
+  const onScroll = useAnimatedScrollHandler((e) => {
+    at.value = Math.max(0, Math.min(LAST, e.contentOffset.x / width));
   });
-
-  const onScrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      scrollX.value = event.contentOffset.x;
+  useAnimatedReaction(
+    () => Math.round(at.value),
+    (now, before) => {
+      if (before === null || now === before) return;
+      scheduleOnRN(setPage, now);
+      if (now < LAST) scheduleOnRN(tick);
     },
-  });
+  );
+  useAnimatedReaction(
+    () => at.value > TORN,
+    (now, before) => {
+      if (now && before === false) scheduleOnRN(thud);
+    },
+  );
 
-  const isLastSlide = activeIndex === onboarding.length - 1;
+  const ground = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(at.value, [0, 1, 2], GROUNDS),
+  }));
+  const skipStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (LAST - at.value) * 2)) }));
 
-  const finishOnboarding = () => {
+  const finish = () => {
     markOnboardingSeen();
     router.replace("/(auth)/welcome");
   };
+  const next = () => (page === LAST ? finish() : scroller.current?.scrollTo({ x: (page + 1) * width, animated: true }));
 
-  const handleNext = () => {
-    if (isLastSlide) {
-      finishOnboarding();
-      return;
-    }
+  const top = insets.top + 54;
+  const words = compact ? 184 : 232;
+  const foot = 56 + (compact ? 14 : 22) + Math.max(insets.bottom, 12) + 6;
 
-    flatListRef.current?.scrollToIndex({
-      index: activeIndex + 1,
-      animated: true,
-    });
-  };
+  // The words slide in once the first object stands there.
+  const appear = useSharedValue(0);
+  useEffect(() => {
+    if (!covered) appear.set(withDelay(120, withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) })));
+  }, [appear, covered]);
+  const appearing = useAnimatedStyle(() => ({ opacity: appear.value, transform: [{ translateY: (1 - appear.value) * 18 }] }));
 
   return (
-    <SafeAreaView
-      className="flex-1"
-      style={{ backgroundColor: colors.background }}
-    >
-      <StatusBar style={theme === "dark" ? "light" : "dark"} />
-      <TouchableOpacity
-        onPress={finishOnboarding}
-        className="w-full items-end px-6 py-4"
-      >
-        <Text
-          style={{ color: colors.subtext }}
-          className="text-base font-semibold opacity-70"
-        >
-          {t("common.skip")}
-        </Text>
-      </TouchableOpacity>
+    <Screen paper="azur">
+      <Animated.View style={[StyleSheet.absoluteFill, ground]} />
 
-      <View className="flex-1">
-        <Animated.FlatList
-          ref={flatListRef}
-          data={translatedSlides}
-          keyExtractor={(item) => item.id.toString()}
-          renderItem={({ item, index }) => (
-            <OnboardingItem
-              item={item}
-              index={index}
-              scrollX={scrollX}
-              screenWidth={width}
-            />
-          )}
+      <View pointerEvents="none" style={[styles.stage, { top, bottom: words + foot }]}>
+        {PAGES.map((p, i) => (
+          <Prop key={p.key} index={i} at={at} tilt={tilt.x} covered={covered} height={height - top - words - foot} label={page === i ? t(`onboarding.${p.key}.picture`) : undefined} />
+        ))}
+      </View>
+
+      <Animated.View style={[styles.fill, appearing]}>
+        <Animated.ScrollView
+          ref={scroller}
           horizontal
           pagingEnabled
+          bounces={false}
+          overScrollMode="never"
           showsHorizontalScrollIndicator={false}
-          onScroll={onScrollHandler}
           scrollEventThrottle={16}
-          onMomentumScrollEnd={(event) => {
-            const index = Math.round(event.nativeEvent.contentOffset.x / width);
-            setActiveIndex(index);
-          }}
-        />
-      </View>
+          onScroll={onScroll}
+        >
+          {PAGES.map((p, i) => (
+            <View key={p.key} style={[styles.page, { width, paddingBottom: foot }]} accessibilityElementsHidden={page !== i} importantForAccessibility={page === i ? "auto" : "no-hide-descendants"}>
+              <View style={{ height: words, justifyContent: "flex-end", gap: compact ? 10 : 14 }}>
+                <PosterTitle width={width - 2 * GUTTER} maxHeight={words - (compact ? 60 : 84)} maxLines={3}>
+                  {t(`onboarding.${p.key}.title`)}
+                </PosterTitle>
+                <Txt size={compact ? "body" : "lead"} weight="medium" style={{ minHeight: compact ? 46 : 52 }}>
+                  {t(`onboarding.${p.key}.text`)}
+                </Txt>
+              </View>
+            </View>
+          ))}
+        </Animated.ScrollView>
+      </Animated.View>
 
-      <View className="mb-6 flex-row items-center justify-center">
-        {onboarding.map((_, index) => {
-          return (
-            <OnboardingDot
-              key={index}
-              index={index}
-              width={width}
-              scrollX={scrollX}
-            />
-          );
-        })}
-      </View>
+      <Animated.View style={[styles.skip, { top: insets.top + 6 }, skipStyle]} pointerEvents={page === LAST ? "none" : "auto"}>
+        <Press onPress={finish} hitSlop={8} style={styles.skipButton} accessibilityElementsHidden={page === LAST}>
+          <Txt weight="semi" color={INK}>{t("common.skip")}</Txt>
+        </Press>
+      </Animated.View>
 
-      <View className="w-full px-6 pb-8">
-        <CustomButton
-          title={isLastSlide ? t("common.getStarted") : t("common.next")}
-          onPress={handleNext}
-          className="mt-0"
-        />
+      <View style={[styles.foot, { bottom: Math.max(insets.bottom, 12) + 6 }]}>
+        <View style={styles.holes} accessible accessibilityRole="progressbar" accessibilityValue={{ text: `${page + 1} / ${PAGES.length}` }}>
+          {PAGES.map((p, i) => (
+            <Punch key={p.key} index={i} at={at} />
+          ))}
+        </View>
+        <OnPaper paper={PAGES[page].paper}>
+          <Button label={page === LAST ? t("common.start") : t("common.next")} onPress={next} style={{ minWidth: 156 }} />
+        </OnPaper>
       </View>
-    </SafeAreaView>
+    </Screen>
   );
-};
+}
 
-export default OnboardingScreen;
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  stage: { position: "absolute", left: 0, right: 0 },
+  prop: { alignItems: "center", justifyContent: "center" },
+  page: { justifyContent: "flex-end", paddingHorizontal: GUTTER },
+  skip: { position: "absolute", right: GUTTER - 10 },
+  skipButton: { minHeight: 44, paddingHorizontal: 10, justifyContent: "center" },
+  foot: { position: "absolute", left: GUTTER, right: GUTTER, height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  holes: { flexDirection: "row", gap: 10 },
+  hole: { width: 15, height: 15, borderRadius: 8, borderWidth: 2, borderColor: INK, alignItems: "center", justifyContent: "center" },
+  punched: { width: 15, height: 15, borderRadius: 8, backgroundColor: INK },
+});

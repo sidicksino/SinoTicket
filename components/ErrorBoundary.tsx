@@ -1,100 +1,50 @@
-import { Ionicons } from "@expo/vector-icons";
-import React, { Component, ErrorInfo, ReactNode } from "react";
-import { withTranslation, WithTranslation } from "react-i18next";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Nothing } from "@/components/ui/States";
+import { Screen } from "@/components/ui/Screen";
+import { Txt } from "@/components/ui/Txt";
+import type { ErrorBoundaryProps } from "expo-router";
+import { Component, type ErrorInfo, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
-interface Props extends WithTranslation {
-  children?: ReactNode;
+function Crashed({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Screen paper="tomate" style={{ justifyContent: "center" }}>
+      <Nothing
+        picture="megaphone"
+        pictureWidth={180}
+        title={t("states.crashTitle")}
+        text={t("states.crashText")}
+        action={{ label: t("common.retry"), onPress: onRetry, icon: "retry" }}
+      >
+        {__DEV__ && (
+          <Txt size="caption" selectable numberOfLines={8}>
+            {error.message}
+          </Txt>
+        )}
+      </Nothing>
+    </Screen>
+  );
 }
 
-interface State {
-  hasError: boolean;
-  error: Error | null;
+/** For Expo Router: catches what goes wrong inside a page. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return <Crashed error={error} onRetry={() => void retry()} />;
 }
 
-export class ErrorBoundary extends Component<Props, State> {
-  public state: State = {
-    hasError: false,
-    error: null,
-  };
+/** Around the whole app: the last net. */
+export default class GlobalErrorBoundary extends Component<{ children?: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
 
-  public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
   }
 
-  public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error("Uncaught error:", error, errorInfo);
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Uncaught error:", error, info);
   }
 
-  public handleReset = () => {
-    this.setState({ hasError: false, error: null });
-  };
-
-  public render() {
-    if (this.state.hasError) {
-      return (
-        <View style={styles.container}>
-          <Ionicons
-            name="warning-outline"
-            size={64}
-            color="#EF4444"
-            style={styles.icon}
-          />
-          <Text style={styles.title}>
-            {this.props.t("errorBoundary.title")}
-          </Text>
-          <Text style={styles.message}>
-            {this.props.t("errorBoundary.message")}
-          </Text>
-          <TouchableOpacity style={styles.button} onPress={this.handleReset}>
-            <Text style={styles.buttonText}>
-              {this.props.t("errorBoundary.retry")}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      );
-    }
-
+  render() {
+    if (this.state.error) return <Crashed error={this.state.error} onRetry={() => this.setState({ error: null })} />;
     return this.props.children;
   }
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-    backgroundColor: "#F8FAFC", // Fallback color
-  },
-  icon: {
-    marginBottom: 24,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginBottom: 12,
-    textAlign: "center",
-  },
-  message: {
-    fontSize: 16,
-    color: "#64748B",
-    textAlign: "center",
-    marginBottom: 32,
-    lineHeight: 24,
-  },
-  button: {
-    backgroundColor: "#0286FF",
-    paddingHorizontal: 32,
-    paddingVertical: 14,
-    borderRadius: 16,
-  },
-  buttonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "700",
-  },
-});
-
-export default withTranslation()(ErrorBoundary);

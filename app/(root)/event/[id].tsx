@@ -1,651 +1,233 @@
-import { QuantitySelector } from "@/components/Booking/QuantitySelector";
-import { SummaryBar } from "@/components/Booking/SummaryBar";
-import { TicketCategoryCard } from "@/components/Booking/TicketCategoryCard";
-import { useTheme } from "@/context/ThemeContext";
-import { api, useLiveQuery } from "@/lib/convex";
-import { Event } from "@/types/type";
-import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
-import * as Haptics from "expo-haptics";
-import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
+import { TicketChoice } from "@/components/event/TicketChoice";
+import LoadingScreen from "@/components/LoadingScreen";
+import { Button, RoundButton } from "@/components/ui/Button";
+import { PosterTitle } from "@/components/ui/PosterTitle";
+import { Print } from "@/components/ui/Print";
+import { Screen, TopBar } from "@/components/ui/Screen";
+import { Failed, Note, Nothing } from "@/components/ui/States";
+import { TicketButton } from "@/components/ui/TicketButton";
+import { Txt } from "@/components/ui/Txt";
+import { OnPaper, useTheme } from "@/context/ThemeContext";
+import { useEvent } from "@/hooks/useEvent";
+import { isSoldOut, running, seatsLeft, whenLabel } from "@/lib/events";
+import { longDay, posterDay, shortMoney, time } from "@/lib/format";
+import { layoutPoster } from "@/theme/poster";
+import { GUTTER, INK, paperOf, papers, stubOf } from "@/theme/tokens";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ActivityIndicator,
-  Dimensions,
-  Modal,
-  ScrollView,
-  Share,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { Linking, Platform, Share, StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const { height: SCREEN_HEIGHT } = Dimensions.get("window");
+/** Height of the bar with the button, without the safe area. */
+const BUY = 75;
+/** Height of the bar at the top, without the safe area. */
+const BAR = 58;
 
-export default function EventDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
-  const { colors, isDark } = useTheme();
+function openMap(place: string) {
+  const q = encodeURIComponent(place);
+  const web = `https://www.google.com/maps/search/?api=1&query=${q}`;
+  Linking.openURL(Platform.OS === "ios" ? `maps://?q=${q}` : `geo:0,0?q=${q}`).catch(() => Linking.openURL(web).catch(() => {}));
+}
+
+export default function EventPage() {
+  const id = String(useLocalSearchParams<{ id: string }>().id);
   const { t } = useTranslation();
+  const { c } = useTheme();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const { event, loading, error, isOffline } = useEvent(id);
+  const [picked, setPicked] = useState<string | null>(null);
 
-  // Selection State
-  const [isModalVisible, setIsModalVisible] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState<any>(null);
-  const [quantity, setQuantity] = useState(1);
+  // Once the big title has gone under the bar, the bar says which event this is.
+  const scrolled = useSharedValue(0);
+  const titleEnd = useSharedValue(1000);
+  const onScroll = useAnimatedScrollHandler((e) => scrolled.set(e.contentOffset.y));
+  const under = useDerivedValue(() => withTiming(scrolled.value > titleEnd.value ? 1 : 0, { duration: 160 }));
+  const whenStyle = useAnimatedStyle(() => ({ opacity: 1 - under.value }));
+  const whatStyle = useAnimatedStyle(() => ({ opacity: under.value }));
 
-  const { data, loading, error, refetch } = useLiveQuery(api.events.get, {
-    id: String(id),
-  });
-  const event = (data?.event ?? null) as unknown as Event | null;
-
-  // Date.now() is impure to call during render; use it only as a one-time
-  // fallback via useState's lazy initializer for the rare case event.date is missing.
-  const [fallbackDate] = useState(() => new Date());
-  const eventDate = event?.date ? new Date(event.date) : fallbackDate;
-
-  if (loading) {
+  if (!event) {
+    if (loading) return <LoadingScreen />;
     return (
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          backgroundColor: colors.background,
-        }}
-      >
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
+      <Screen>
+        <TopBar />
+        <View style={styles.state}>
+          {error ? <Failed /> : <Nothing picture="megaphone" title={t("event.goneTitle")} text={t("event.goneText")} action={{ label: t("home.seeAll"), onPress: () => router.dismissTo("/home") }} />}
+        </View>
+      </Screen>
     );
   }
 
-  if (error || !event) {
-    return (
-      <SafeAreaView
-        style={{
-          flex: 1,
-          backgroundColor: colors.background,
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        <Text style={{ color: "red", fontSize: 16, marginBottom: 16 }}>
-          {t("eventDetail.couldNotLoad")}
-        </Text>
-        <TouchableOpacity
-          onPress={refetch}
-          style={{
-            backgroundColor: colors.primary,
-            paddingHorizontal: 24,
-            paddingVertical: 12,
-            borderRadius: 12,
-            marginBottom: 12,
-          }}
-        >
-          <Text style={{ color: colors.white, fontWeight: "700" }}>
-            {t("home.retryConnection")}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => router.back()} style={{ padding: 12 }}>
-          <Text style={{ color: colors.subtext, fontWeight: "700" }}>
-            {t("common.goBack")}
-          </Text>
-        </TouchableOpacity>
-      </SafeAreaView>
-    );
-  }
+  const paper = paperOf(event.category);
+  const block = width - GUTTER * 2;
+  // The picture takes what is left of the first page, less the top of the first ticket.
+  const title = { maxHeight: height * 0.26, maxLines: 4 };
+  const above = insets.top + BAR + 10 + layoutPoster(event.title, block, title).height + 93;
+  const picture = Math.round(Math.max(190, Math.min(height * 0.36, height - above - BUY - insets.bottom - 92)));
+  const over = event.status === "Ended";
+  const soldOut = isSoldOut(event);
+  const kinds = event.ticket_categories;
+  const open = kinds.filter((k) => seatsLeft(k) > 0);
+  // The cheapest one is ready, so that one tap is enough for most people.
+  const kind = open.find((k) => k.category_id === picked) ?? [...open].sort((a, b) => a.price - b.price)[0];
+  const place = event.venue_id;
 
-  const handleBookNow = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setIsModalVisible(true);
-  };
-
-  const handleShare = async () => {
-    try {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-      const eventLink = `sinoticket://event/${id}`;
-      const dateText = event.date
-        ? new Date(event.date).toLocaleString([], {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          })
-        : t("eventDetail.fallbackDescription");
-
-      await Share.share({
-        message: `${event.title}\n${event.venue_id?.name || t("home.venueTba")}\n${dateText}\n${eventLink}`,
+  const share = () =>
+    Share.share({
+      title: event.title,
+      message: t("event.shareText", {
         title: event.title,
-      });
-    } catch (shareError) {
-      console.warn("Failed to share event:", shareError);
-    }
-  };
-
-  const handleSelectSeats = () => {
-    if (!selectedCategory) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setIsModalVisible(false);
-    router.push({
-      pathname: "/(root)/seat-selection",
-      params: {
-        event_id: id,
-        section_id: selectedCategory.section_id,
-        category_id: selectedCategory.category_id,
-        quantity: quantity.toString(),
-        price: selectedCategory.price.toString(),
-        event_title: event.title,
-        category_name: selectedCategory.name,
-      },
-    } as any);
-  };
-
-  const totalPrice = selectedCategory ? selectedCategory.price * quantity : 0;
+        date: `${longDay(event.date)}, ${time(event.date)}`,
+        venue: place?.name ?? t("when.venueSoon"),
+        link: `sinoticket://event/${event._id}`,
+      }),
+    }).catch(() => {});
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      {/* Fixed Top Actions (Back & Share) */}
-      <View
-        style={{
-          position: "absolute",
-          top: Math.max(insets.top, 20),
-          left: 20,
-          right: 20,
-          flexDirection: "row",
-          justifyContent: "space-between",
-          zIndex: 100,
-        }}
-      >
-        <BlurView
-          intensity={isDark ? 50 : 80}
-          tint={isDark ? "dark" : "light"}
-          style={{ borderRadius: 24, overflow: "hidden" }}
-        >
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={{ padding: 12 }}
-          >
-            <Ionicons
-              name="chevron-back"
-              size={24}
-              color={isDark ? "#fff" : "#000"}
-            />
-          </TouchableOpacity>
-        </BlurView>
-
-        <BlurView
-          intensity={isDark ? 50 : 80}
-          tint={isDark ? "dark" : "light"}
-          style={{ borderRadius: 24, overflow: "hidden" }}
-        >
-          <TouchableOpacity onPress={handleShare} style={{ padding: 12 }}>
-            <Ionicons
-              name="share-social-outline"
-              size={24}
-              color={isDark ? "#fff" : "#000"}
-            />
-          </TouchableOpacity>
-        </BlurView>
-      </View>
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 150 }}
-      >
-        {/* Hero Image Section */}
-        <View style={{ height: SCREEN_HEIGHT * 0.55, width: "100%" }}>
-          <Image
-            source={{
-              uri: event.imageUrl,
-            }}
-            style={{ width: "100%", height: "100%", position: "absolute" }}
-            contentFit="cover"
-            transition={300}
-            cachePolicy="memory-disk"
-          />
-          <LinearGradient
-            colors={[
-              "transparent",
-              isDark ? "rgba(0,0,0,0.8)" : "rgba(255,255,255,0.9)",
-              colors.background,
-            ]}
-            locations={[0.4, 0.8, 1]}
-            style={{ position: "absolute", width: "100%", height: "100%" }}
-          />
-
-          {/* The Top Actions were moved outside ScrollView */}
-
-          {/* Overlaid Title Area */}
-          <View
-            style={{
-              position: "absolute",
-              bottom: 20,
-              left: 24,
-              right: 24,
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "flex-end",
-            }}
-          >
-            <View style={{ flex: 1, paddingRight: 16 }}>
-              <Text
-                style={{
-                  color: colors.subtext,
-                  fontSize: 13,
-                  fontWeight: "700",
-                  marginBottom: 6,
-                  textTransform: "uppercase",
-                  letterSpacing: 1,
-                }}
-              >
-                {t("eventDetail.show")}
-              </Text>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontFamily: "Syne_700Bold",
-                  fontSize: 28,
-                  marginBottom: 4,
-                  lineHeight: 32,
-                }}
-              >
+    <Screen bar="dark">
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 14) + BUY + 28 }}>
+        <OnPaper paper={paper}>
+          <View style={{ paddingTop: insets.top + BAR + 10, backgroundColor: papers[paper] }}>
+            <View style={[styles.above, { backgroundColor: papers[paper] }]} />
+            <View onLayout={(e) => titleEnd.set(e.nativeEvent.layout.height)} style={styles.inset}>
+              <PosterTitle width={block} {...title}>
                 {event.title}
-              </Text>
-              <Text
-                style={{
-                  color: colors.subtext,
-                  fontSize: 16,
-                  fontWeight: "500",
-                }}
-              >
-                {event.venue_id?.name || t("home.venueTba")}
-              </Text>
+              </PosterTitle>
             </View>
-            <BlurView
-              intensity={isDark ? 60 : 80}
-              tint={isDark ? "dark" : "light"}
-              style={{
-                borderRadius: 16,
-                overflow: "hidden",
-                paddingVertical: 12,
-                paddingHorizontal: 16,
-                alignItems: "center",
-                justifyContent: "center",
-                borderWidth: 1,
-                borderColor: isDark
-                  ? "rgba(255,255,255,0.1)"
-                  : "rgba(0,0,0,0.05)",
-              }}
-            >
-              <Text
-                style={{
-                  color: colors.subtext,
-                  fontSize: 12,
-                  fontWeight: "700",
-                  textTransform: "uppercase",
-                }}
-              >
-                {eventDate.toLocaleString("default", { month: "short" })}
-              </Text>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontFamily: "Syne_700Bold",
-                  fontSize: 22,
-                  marginTop: 2,
-                }}
-              >
-                {eventDate.getDate()}
-              </Text>
-            </BlurView>
+            <View accessible accessibilityLabel={`${longDay(event.date)}, ${time(event.date)}`} style={styles.date}>
+              <PosterTitle width={block * 0.64 - 16} maxHeight={40} maxCap={27} maxLines={1} header={false}>
+                {posterDay(event.date)}
+              </PosterTitle>
+              <View style={styles.bar} />
+              <PosterTitle width={block * 0.36 - 16} maxHeight={40} maxCap={27} maxLines={1} header={false}>
+                {time(event.date)}
+              </PosterTitle>
+            </View>
+            <Print uri={event.imageUrl} category={event.category} seed={event._id} width={width} height={picture} melt={80} />
           </View>
+        </OnPaper>
+
+        {isOffline && (
+          <Note icon="offline" style={{ marginHorizontal: GUTTER, marginTop: 16 }}>
+            {t("states.offline")}
+          </Note>
+        )}
+
+        <View style={styles.part}>
+          {over ? (
+            <Note icon="clock">{t("event.over")}</Note>
+          ) : kinds.length ? (
+            <>
+              <Txt size="title" weight="bold" accessibilityRole="header">
+                {t("event.tickets")}
+              </Txt>
+              <View accessibilityRole="radiogroup" style={{ gap: 10, marginTop: 4 }}>
+                {kinds.map((k) => (
+                  <TicketChoice key={k.category_id} kind={k} paper={paper} width={block} chosen={k === kind} onChoose={() => setPicked(k.category_id)} />
+                ))}
+              </View>
+            </>
+          ) : (
+            <Note icon="hourglass">{t("event.noTickets")}</Note>
+          )}
         </View>
 
-        {/* Content Body */}
-        <View style={{ paddingHorizontal: 24, paddingTop: 12 }}>
-          {/* Info row */}
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              marginBottom: 32,
-            }}
-          >
-            <BlurView
-              intensity={isDark ? 20 : 60}
-              tint={isDark ? "dark" : "light"}
-              style={{
-                flex: 1,
-                borderRadius: 16,
-                paddingVertical: 16,
-                alignItems: "center",
-                marginRight: 8,
-                overflow: "hidden",
-                backgroundColor: isDark
-                  ? "rgba(255,255,255,0.05)"
-                  : "rgba(0,0,0,0.05)",
-              }}
-            >
-              <Text
-                style={{
-                  color: colors.subtext,
-                  fontSize: 12,
-                  fontWeight: "600",
-                  marginBottom: 4,
-                }}
-              >
-                {t("eventDetail.start")}
-              </Text>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontFamily: "Syne_700Bold",
-                  fontSize: 16,
-                }}
-              >
-                {eventDate.toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </Text>
-            </BlurView>
+        <View style={[styles.part, styles.place]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt size="title" weight="bold" accessibilityRole="header">
+              {place?.name ?? t("when.venueSoon")}
+            </Txt>
+            {place?.location ? <Txt tone="soft">{place.location}</Txt> : null}
           </View>
+          {place && <Button small kind="quiet" icon="pin" label={t("event.directions")} onPress={() => openMap([place.name, place.location].filter(Boolean).join(", "))} />}
+        </View>
 
-          {/* Tickets Pricing */}
-          {event.ticket_categories && event.ticket_categories.length > 0 && (
-            <View style={{ marginBottom: 32 }}>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontFamily: "Syne_700Bold",
-                  fontSize: 18,
-                  marginBottom: 16,
-                }}
-              >
-                {t("eventDetail.tickets")}
-              </Text>
-              {event.ticket_categories.map((cat: any, index: number) => (
-                <View
-                  key={cat.category_id || cat.name || index}
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    backgroundColor: isDark
-                      ? "rgba(255,255,255,0.03)"
-                      : "rgba(0,0,0,0.02)",
-                    padding: 16,
-                    borderRadius: 16,
-                    marginBottom: 8,
-                    borderWidth: 1,
-                    borderColor: isDark
-                      ? "rgba(255,255,255,0.05)"
-                      : "rgba(0,0,0,0.05)",
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: colors.text,
-                      fontSize: 16,
-                      fontWeight: "600",
-                    }}
-                  >
-                    {cat.name}
-                  </Text>
-                  <Text
-                    style={{
-                      color: colors.primary || "#4CAF50",
-                      fontFamily: "Syne_700Bold",
-                      fontSize: 16,
-                    }}
-                  >
-                    {cat.price} XAF
-                  </Text>
+        {event.description ? (
+          <View style={styles.part}>
+            <Txt size="title" weight="bold" accessibilityRole="header">
+              {t("event.about")}
+            </Txt>
+            <Txt>{event.description}</Txt>
+          </View>
+        ) : null}
+
+        {event.artist_lineup.length > 0 && (
+          <View style={styles.part}>
+            <Txt size="title" weight="bold" accessibilityRole="header">
+              {t("event.lineup")}
+            </Txt>
+            <View>
+              {running(event.artist_lineup).map((act, i) => (
+                <View key={`${act.name}${i}`} style={[styles.act, i > 0 && { borderTopWidth: 1, borderTopColor: c.line }]}>
+                  <Txt weight="semi" tone="soft" style={styles.actTime}>
+                    {act.time}
+                  </Txt>
+                  <Txt weight="semi" style={{ flex: 1 }}>
+                    {act.name}
+                  </Txt>
                 </View>
               ))}
             </View>
-          )}
-
-          {/* Description */}
-          <View style={{ marginBottom: 32 }}>
-            <Text
-              style={{
-                color: colors.text,
-                fontFamily: "Syne_700Bold",
-                fontSize: 18,
-                marginBottom: 16,
-              }}
-            >
-              {t("eventDetail.description")}
-            </Text>
-            <Text
-              style={{
-                color: colors.subtext,
-                fontSize: 15,
-                lineHeight: 24,
-                fontWeight: "400",
-              }}
-            >
-              {event.description || t("eventDetail.fallbackDescription")}
-            </Text>
           </View>
+        )}
+      </Animated.ScrollView>
 
-          {/* Location Placeholder */}
-          <View style={{ marginBottom: 32 }}>
-            <Text
-              style={{
-                color: colors.text,
-                fontFamily: "Syne_700Bold",
-                fontSize: 18,
-                marginBottom: 16,
-              }}
-            >
-              {t("eventDetail.location")}
-            </Text>
-            <View
-              style={{
-                width: "100%",
-                height: 160,
-                borderRadius: 24,
-                overflow: "hidden",
-                backgroundColor: colors.overlayLight,
-              }}
-            >
-              <Image
-                source={{
-                  uri: "https://images.unsplash.com/photo-1524661135-423995f22d0b?q=80&w=800",
-                }}
-                style={{ width: "100%", height: "100%" }}
-                contentFit="cover"
-              />
-              <View
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  justifyContent: "center",
-                  alignItems: "center",
-                }}
-              >
-                <Ionicons
-                  name="location"
-                  size={32}
-                  color={colors.primary || "#4CAF50"}
-                />
-              </View>
-            </View>
-          </View>
-        </View>
-      </ScrollView>
-
-      {/* Floating CTA */}
-      <View
-        style={{
-          position: "absolute",
-          bottom: 0,
-          left: 0,
-          right: 0,
-          paddingBottom: Math.max(insets.bottom, 24),
-          paddingTop: 40,
-          paddingHorizontal: 24,
-          alignItems: "center",
-        }}
-      >
-        <LinearGradient
-          colors={["transparent", colors.background, colors.background]}
-          locations={[0, 0.9, 1]}
-          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-        />
-        <TouchableOpacity
-          onPress={handleBookNow}
-          style={{
-            width: "100%",
-            height: 60,
-            backgroundColor: "#4CAF50",
-            borderRadius: 30,
-            justifyContent: "center",
-            alignItems: "center",
-            shadowColor: "#4CAF50",
-            shadowOpacity: 0.3,
-            shadowRadius: 10,
-            shadowOffset: { width: 0, height: 4 },
-            elevation: 5,
-          }}
-          activeOpacity={0.8}
-        >
-          <Text
-            style={{ color: "#FFF", fontFamily: "Syne_700Bold", fontSize: 18 }}
-          >
-            {t("eventDetail.bookNow")}
-          </Text>
-        </TouchableOpacity>
+      {/* The page scrolls under a strip of the same paper, so the clock and the buttons are always readable. */}
+      <View style={[styles.top, { backgroundColor: papers[paper] }]}>
+        <OnPaper paper={paper}>
+          <TopBar
+            right={<RoundButton icon="share" label={t("event.share")} onPress={share} />}
+            title={
+              <>
+                <Animated.View style={whenStyle}>
+                  <Txt weight="semi" align="center" numberOfLines={1}>
+                    {whenLabel(event.date, t, event.status)}
+                  </Txt>
+                </Animated.View>
+                <Animated.View style={[StyleSheet.absoluteFill, whatStyle]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                  <Txt weight="bold" align="center" numberOfLines={1}>
+                    {event.title}
+                  </Txt>
+                </Animated.View>
+              </>
+            }
+          />
+        </OnPaper>
       </View>
 
-      {/* Selection Modal */}
-      <Modal
-        visible={isModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsModalVisible(false)}
-      >
-        <TouchableOpacity
-          style={{ flex: 1, backgroundColor: colors.overlayDark }}
-          activeOpacity={1}
-          onPress={() => setIsModalVisible(false)}
-        >
-          <View
-            style={{
-              marginTop: "auto",
-              backgroundColor: colors.background,
-              padding: 24,
-              borderTopLeftRadius: 30,
-              borderTopRightRadius: 30,
-              paddingBottom: 50,
-            }}
-          >
-            <View
-              style={{
-                width: 40,
-                height: 4,
-                backgroundColor: colors.border,
-                alignSelf: "center",
-                borderRadius: 2,
-                marginBottom: 24,
-              }}
+      {!over && kinds.length > 0 && (
+        <View style={[styles.buy, { paddingBottom: Math.max(insets.bottom, 14), backgroundColor: c.ground, borderTopColor: c.line }]}>
+          {kind && !kind.section_id ? (
+            <Note icon="hourglass">{t("event.noSeats")}</Note>
+          ) : (
+            <TicketButton
+              label={soldOut ? t("event.soldOut") : t("event.choose")}
+              aside={kind ? shortMoney(kind.price) : "—"}
+              disabled={soldOut}
+              stub={papers[stubOf(paper)]}
+              stubFront={INK}
+              onPress={() => kind && router.push({ pathname: "/seat-selection", params: { event_id: event._id, category_id: kind.category_id } })}
             />
-
-            <Text
-              style={{
-                fontSize: 22,
-                fontFamily: "Syne_700Bold",
-                color: colors.text,
-                marginBottom: 8,
-              }}
-            >
-              {t("eventDetail.selectTickets")}
-            </Text>
-            <Text
-              style={{ fontSize: 14, color: colors.subtext, marginBottom: 24 }}
-            >
-              {t("eventDetail.pickPreferredCategory")}
-            </Text>
-
-            <ScrollView
-              style={{ maxHeight: 350 }}
-              showsVerticalScrollIndicator={false}
-            >
-              {event.ticket_categories?.map((cat: any) => (
-                <TicketCategoryCard
-                  key={cat.category_id || cat.name}
-                  name={cat.name}
-                  price={cat.price}
-                  available={cat.quantity - (cat.sold || 0)}
-                  selected={selectedCategory?.name === cat.name}
-                  onSelect={() => {
-                    setSelectedCategory(cat);
-                    setQuantity(1);
-                  }}
-                />
-              ))}
-            </ScrollView>
-
-            {selectedCategory && (
-              <View style={{ marginTop: 24 }}>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 24,
-                  }}
-                >
-                  <View>
-                    <Text
-                      style={{
-                        fontSize: 14,
-                        fontWeight: "700",
-                        color: colors.text,
-                      }}
-                    >
-                      {t("eventDetail.quantity")}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: colors.subtext }}>
-                      {t("eventDetail.maxPerOrder")}
-                    </Text>
-                  </View>
-                  <QuantitySelector
-                    quantity={quantity}
-                    onIncrement={() =>
-                      setQuantity((prev) => Math.min(prev + 1, 10))
-                    }
-                    onDecrement={() =>
-                      setQuantity((prev) => Math.max(prev - 1, 1))
-                    }
-                  />
-                </View>
-
-                <SummaryBar
-                  title={`${totalPrice} XAF`}
-                  subtitle={`${quantity}x ${selectedCategory.name}`}
-                  buttonLabel={t("eventDetail.selectSeats")}
-                  onPress={handleSelectSeats}
-                />
-              </View>
-            )}
-          </View>
-        </TouchableOpacity>
-      </Modal>
-    </View>
+          )}
+        </View>
+      )}
+    </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  above: { position: "absolute", left: 0, right: 0, bottom: "100%", height: 900 },
+  inset: { marginHorizontal: GUTTER },
+  date: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginHorizontal: GUTTER, marginTop: 18, marginBottom: 12, paddingVertical: 13, borderTopWidth: 3, borderBottomWidth: 3, borderColor: INK },
+  bar: { width: 3, alignSelf: "stretch", marginVertical: -13, backgroundColor: INK },
+  part: { paddingHorizontal: GUTTER, marginTop: 26, gap: 8 },
+  place: { flexDirection: "row", alignItems: "flex-start", gap: 14 },
+  act: { flexDirection: "row", gap: 14, paddingVertical: 12 },
+  actTime: { width: 64 },
+  top: { position: "absolute", top: 0, left: 0, right: 0 },
+  buy: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 12, paddingHorizontal: GUTTER, borderTopWidth: 1 },
+  state: { flex: 1, justifyContent: "center", paddingBottom: 60 },
+});

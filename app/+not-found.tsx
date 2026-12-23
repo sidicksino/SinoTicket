@@ -1,32 +1,20 @@
-import { Link, Stack } from "expo-router";
+import { Nothing } from "@/components/ui/States";
+import { Screen } from "@/components/ui/Screen";
+import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Text, View } from "react-native";
 
-export default function NotFoundScreen() {
+export default function NotFound() {
   const { t } = useTranslation();
-
+  const router = useRouter();
   return (
-    <>
-      <Stack.Screen options={{ title: t("notFound.title") }} />
-      <View style={styles.container}>
-        <Text>{t("notFound.message")}</Text>
-        <Link href="/" style={styles.link}>
-          <Text>{t("notFound.goHome")}</Text>
-        </Link>
-      </View>
-    </>
+    <Screen paper="soleil" style={{ justifyContent: "center" }}>
+      <Nothing
+        picture="roll"
+        pictureWidth={150}
+        title={t("states.lostTitle")}
+        text={t("states.lostText")}
+        action={{ label: t("states.lostAction"), onPress: () => router.replace("/") }}
+      />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 20,
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
-});

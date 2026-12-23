@@ -1,17 +1,17 @@
-import React from "react";
-import { ActivityIndicator, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Holes } from "@/components/ui/Holes";
+import { Screen } from "@/components/ui/Screen";
+import { Failed } from "@/components/ui/States";
 import { useTheme } from "@/context/ThemeContext";
+import { useOnline } from "@/context/OnlineContext";
+import { useTranslation } from "react-i18next";
 
-const LoadingScreen = () => {
-  const { colors } = useTheme();
+export default function LoadingScreen() {
+  const { c } = useTheme();
+  const { t } = useTranslation();
+  const online = useOnline();
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    </SafeAreaView>
+    <Screen style={{ alignItems: "center", justifyContent: "center" }}>
+      {online ? <Holes color={c.text} size={12} label={t("common.loading")} /> : <Failed />}
+    </Screen>
   );
-};
-
-export default LoadingScreen;
+}

@@ -1,176 +1,141 @@
-import AuthScreen, { AuthError, AuthFooterLink } from "@/components/auth/AuthScreen";
-import CustomButton from "@/components/CustomButton";
-import InputField from "@/components/InputField";
-import { useClerk } from "@clerk/expo";
-import { router } from "expo-router";
-import React from "react";
+import { FormPage } from "@/components/ui/FormPage";
+import { CodeStep } from "@/components/auth/CodeStep";
+import { Button } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
+import { Note } from "@/components/ui/States";
+import { useSteps } from "@/hooks/useSteps";
+import { emailProblem, explain } from "@/lib/clerkError";
+import { useSignIn } from "@clerk/expo";
+import { useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 
-const ForgotPassword = () => {
-  const { client, setActive } = useClerk();
-  const signIn = client.signIn;
+/** trust: on a phone Clerk has never seen, it may want a second code after the new password. */
+type Step = "email" | "code" | "password" | "trust";
+
+export default function ForgotPassword() {
   const { t } = useTranslation();
-  const [email, setEmail] = React.useState("");
-  const [code, setCode] = React.useState("");
-  const [newPassword, setNewPassword] = React.useState("");
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [isSuccess, setIsSuccess] = React.useState(false);
-  const [error, setError] = React.useState("");
+  const params = useLocalSearchParams<{ email?: string }>();
+  const { signIn } = useSignIn();
 
-  const handleReset = async () => {
-    if (!signIn || isSubmitting || !email.trim()) return;
+  const [step, setStep] = useState<Step>("email");
+  const [email, setEmail] = useState(params.email ?? "");
+  const [password, setPassword] = useState("");
+  const { run, fail, clear, at, busy } = useSteps();
+  const address = email.trim().toLowerCase();
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.trim())) {
-      setError(t("forgotPassword.validEmail"));
-      return;
-    }
-
-    setError("");
-    setIsSubmitting(true);
-
-    try {
-      await signIn.create({
-        strategy: "reset_password_email_code",
-        identifier: email.trim(),
-      });
-      setIsSuccess(true);
-    } catch (err: any) {
-      const msg =
-        err.errors?.[0]?.longMessage ||
-        err.errors?.[0]?.message ||
-        err.message ||
-        t("forgotPassword.sendResetFailed");
-      setError(msg);
-    } finally {
-      setIsSubmitting(false);
-    }
+  const sendTrustCode = async () => {
+    const { error } = await signIn.mfa.sendEmailCode();
+    if (error) return explain(error, t);
+    setStep("trust");
   };
 
-  const handleVerify = async () => {
-    if (!signIn || isSubmitting || !code.trim() || !newPassword.trim()) return;
-
-    if (newPassword.length < 8) {
-      setError(t("forgotPassword.passwordMinLength"));
-      return;
-    }
-
-    setError("");
-    setIsSubmitting(true);
-
-    try {
-      const result = await signIn.attemptFirstFactor({
-        strategy: "reset_password_email_code",
-        code: code.trim(),
-        password: newPassword,
-      });
-
-      if (result.status === "complete") {
-        await setActive({ session: result.createdSessionId });
-        Alert.alert(t("common.success"), t("forgotPassword.resetSuccess"));
-        router.replace("/(auth)/sign-in");
-      } else {
-        setError(t("forgotPassword.resetIncomplete"));
-      }
-    } catch (err: any) {
-      const msg =
-        err.errors?.[0]?.longMessage ||
-        err.errors?.[0]?.message ||
-        err.message ||
-        t("forgotPassword.invalidReset");
-      setError(msg);
-    } finally {
-      setIsSubmitting(false);
-    }
+  const proceed = async () => {
+    const status = signIn.status as string;
+    if (status === "needs_client_trust" || status === "needs_second_factor") return sendTrustCode();
+    if (status !== "complete") return { text: t("auth.error.incomplete") };
+    const { error } = await signIn.finalize();
+    if (error) return explain(error, t);
   };
+
+  const sendResetCode = async () => {
+    const { error } = await signIn.resetPasswordEmailCode.sendCode();
+    if (error) return explain(error, t);
+    setStep("code");
+  };
+
+  const sendCode = () => {
+    const wrongEmail = emailProblem(address, t);
+    if (wrongEmail) return fail({ field: "email", text: wrongEmail });
+    return run(async () => {
+      const { error } = await signIn.create({ identifier: address });
+      return error ? explain(error, t) : sendResetCode();
+    });
+  };
+
+  const verify = (code: string) =>
+    run(async () => {
+      const { error } = await signIn.resetPasswordEmailCode.verifyCode({ code });
+      if (error) return explain(error, t);
+      setStep("password");
+    });
+
+  const savePassword = () => {
+    if (password.length < 8) return fail({ field: "password", text: t("auth.error.passwordShort") });
+    return run(async () => {
+      const { error } = await signIn.resetPasswordEmailCode.submitPassword({ password });
+      return error ? explain(error, t) : proceed();
+    });
+  };
+
+  const trust = (code: string) =>
+    run(async () => {
+      const { error } = await signIn.mfa.verifyEmailCode({ code });
+      return error ? explain(error, t) : proceed();
+    });
+
+  const restart = () => {
+    clear();
+    setStep("email");
+  };
+
+  if (step === "code" || step === "trust")
+    return (
+      <FormPage title={t("auth.codeTitle")} text={t(step === "trust" ? "auth.trustText" : "auth.codeText", { email: address })} onBack={restart}>
+        <CodeStep key={step} onSubmit={step === "trust" ? trust : verify} onResend={() => run(step === "trust" ? sendTrustCode : sendResetCode)} onChange={clear} busy={busy} error={at("code")} problem={at()} />
+      </FormPage>
+    );
+
+  if (step === "password")
+    return (
+      <FormPage title={t("auth.newPasswordTitle")} text={t("auth.newPasswordText")} onBack={restart}>
+        <Field
+          label={t("auth.newPassword")}
+          icon="lock"
+          secret
+          autoFocus
+          hint={t("auth.passwordHint")}
+          value={password}
+          onChangeText={(value) => {
+            setPassword(value);
+            clear();
+          }}
+          error={at("password")}
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          passwordRules="minlength: 8;"
+          returnKeyType="go"
+          onSubmitEditing={savePassword}
+        />
+        {at() && <Note icon="alert" tone="bad">{at()!}</Note>}
+        <Button label={t("auth.setPassword")} onPress={savePassword} loading={busy} />
+      </FormPage>
+    );
 
   return (
-    <AuthScreen
-      title={isSuccess ? t("authUi.resetTitle") : t("authUi.forgotTitle")}
-      subtitle={
-        isSuccess
-          ? t("forgotPassword.codeSent", { email })
-          : t("forgotPassword.intro")
-      }
-      onBack={() => (isSuccess ? setIsSuccess(false) : router.back())}
-      footer={
-        <AuthFooterLink
-          prompt={t("forgotPassword.rememberPassword")}
-          action={t("auth.logIn")}
-          onPress={() => router.replace("/(auth)/sign-in")}
-        />
-      }
-    >
-      {!isSuccess ? (
-        <InputField
-          placeholder={t("forgotPassword.emailAddress")}
-          icon="mail-outline"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          textContentType="emailAddress"
-          autoComplete="email"
-          returnKeyType="send"
-          onSubmitEditing={handleReset}
-          value={email}
-          onChangeText={(val) => {
-            setEmail(val);
-            setError("");
-          }}
-        />
-      ) : (
-        <>
-          <InputField
-            placeholder={t("forgotPassword.enterCode")}
-            icon="key-outline"
-            keyboardType="number-pad"
-            textContentType="oneTimeCode"
-            autoComplete="one-time-code"
-            maxLength={6}
-            value={code}
-            onChangeText={(val) => {
-              setCode(val);
-              setError("");
-            }}
-          />
-          <InputField
-            placeholder={t("forgotPassword.newPassword")}
-            icon="lock-closed-outline"
-            secureTextEntry
-            textContentType="newPassword"
-            autoComplete="new-password"
-            hint={t("authUi.passwordHint")}
-            value={newPassword}
-            onChangeText={(val) => {
-              setNewPassword(val);
-              setError("");
-            }}
-          />
-        </>
-      )}
-
-      <AuthError message={error} />
-
-      {!isSuccess ? (
-        <CustomButton
-          title={t("forgotPassword.sendResetCode")}
-          onPress={handleReset}
-          loading={isSubmitting}
-          disabled={!email.trim()}
-          className="mt-2"
-        />
-      ) : (
-        <CustomButton
-          title={t("forgotPassword.resetPassword")}
-          onPress={handleVerify}
-          loading={isSubmitting}
-          disabled={!code.trim() || !newPassword.trim()}
-          className="mt-2"
-        />
-      )}
-    </AuthScreen>
+    <FormPage title={t("auth.forgotTitle")} text={t("auth.forgotText")}>
+      <Field
+        label={t("auth.email")}
+        icon="mail"
+        placeholder={t("auth.emailPlaceholder")}
+        value={email}
+        onChangeText={(value) => {
+          setEmail(value);
+          clear();
+        }}
+        error={at("email")}
+        autoFocus={!params.email}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="username"
+        returnKeyType="send"
+        onSubmitEditing={sendCode}
+      />
+      {at() && <Note icon="alert" tone="bad">{at()!}</Note>}
+      <Button label={t("auth.sendCode")} onPress={sendCode} loading={busy} />
+    </FormPage>
   );
-};
-
-export default ForgotPassword;
+}

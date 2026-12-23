@@ -1,290 +1,206 @@
-import {
-    ChevronLeft,
-    ChevronRight,
-    Filter,
-    Loader2,
-    Ticket as TicketIcon,
-    User as UserIcon,
-} from "lucide-react";
-import { useEffect, useState } from "react";
-import { api, call, convex } from "../lib/api";
+import { ArrowRight, Copy, X } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { kindObject } from "../brand/pictures";
+import { Page } from "../components/AdminLayout";
+import { UprightTicket } from "../components/UprightTicket";
+import { Avatar, DateLeaf, PageHead, Pager, TicketStatus } from "../components/ui/Bits";
+import { Button, IconButton } from "../components/ui/Button";
+import { Shell } from "../components/ui/Dialog";
+import { Segments } from "../components/ui/Segments";
+import { Failed, Nothing } from "../components/ui/States";
+import { BoneRows, Cards, Row, Table, Td, Th } from "../components/ui/Table";
+import { toast } from "../components/ui/Toaster";
+import { useTitle, useTranslation } from "../i18n";
+import { api } from "../lib/api";
+import type { EventRow } from "../lib/events";
+import { money } from "../lib/format";
+import { useWide } from "../lib/hooks";
+import { useEvents, useLive } from "../lib/live";
 
-interface EventData {
-  title: string;
-  date: string;
-  imageUrl: string;
-}
-
-interface Attendee {
-  name: string;
-  email: string;
-}
-
-interface SeatData {
-  number: number;
-  section_id: {
-    name: string;
-  };
-}
-
-interface TicketRecord {
+type TicketRow = {
   _id: string;
   qr_code: string;
-  status: "Active" | "Used" | "Refunded";
-  event_id?: EventData;
-  attendee_id?: Attendee;
-  seat_id?: SeatData;
+  status: string;
+  category_id?: string;
   createdAt: string;
-}
+  event_id: { _id: string; title: string; date: string; imageUrl: string | null } | null;
+  attendee_id: { _id: string; name: string; email: string; profile_photo: string | null } | null;
+  seat_id: { number: number; section_id: { name: string } | null } | null;
+};
 
+const SIZE = 15;
+type Filter = "All" | "Active" | "Used" | "Refunded";
+const FILTERS: Filter[] = ["All", "Active", "Used", "Refunded"];
+
+/** Every ticket that was sold, newest first. One of them opens as the real thing. */
 export default function TicketsManager() {
-
-  const [tickets, setTickets] = useState<TicketRecord[]>([]);
-  const [totalTickets, setTotalTickets] = useState(0);
+  const { t, f } = useTranslation();
+  const k = t.tickets;
+  useTitle(k.title);
+  const wide = useWide();
+  const [filter, setFilter] = useState<Filter>("All");
   const [page, setPage] = useState(1);
-  const [limit] = useState(15);
-  const [loading, setLoading] = useState(true);
-
-  // Filtering
-  const [statusFilter, setStatusFilter] = useState("All");
-
-  const fetchTickets = async () => {
-    try {
-      setLoading(true);
-      const data = await call(
-        convex.query(api.tickets.listAll, {
-          page,
-          limit,
-          ...(statusFilter !== "All" ? { status: statusFilter } : {}),
-        }),
-      );
-      if (data.success) {
-        setTickets(data.tickets);
-        setTotalTickets(data.total);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchTickets();
-  }, [page, statusFilter]);
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "Active":
-        return (
-          <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-primary/10 text-primary border border-primary/20">
-            Active
-          </span>
-        );
-      case "Used":
-        return (
-          <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-success/10 text-success border border-success/20">
-            Used
-          </span>
-        );
-      case "Refunded":
-        return (
-          <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-error/10 text-error border border-error/20">
-            Refunded
-          </span>
-        );
-      default:
-        return (
-          <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-card-border/50 text-subtext">
-            Unknown
-          </span>
-        );
-    }
-  };
+  const [open, setOpen] = useState<TicketRow | null>(null);
+  const live = useLive<{ total: number; tickets: TicketRow[] }>(api.tickets.listAll, { page, limit: SIZE, ...(filter === "All" ? {} : { status: filter }) });
+  const events = useEvents();
+  const kindOf = (ticket: TicketRow) => events.data?.events.find((e) => e._id === ticket.event_id?._id);
+  const rows = live.data?.tickets;
+  const total = live.data?.total ?? 0;
+  // The ticket on screen stays up to date: it may be used while you look at it.
+  const shown = open && (rows?.find((r) => r._id === open._id) ?? open);
+  const seatOf = (r: TicketRow) => (r.seat_id ? k.seatOf(r.seat_id.section_id?.name ?? k.section, r.seat_id.number) : k.noSeat);
+  const pager = <Pager page={page} size={SIZE} total={total} onPage={setPage} busy={live.stale} />;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-8 bg-card border border-card-border rounded-3xl">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-text mb-2">
-            Box Office Tracker
-          </h2>
-          <p className="text-subtext">
-            Monitor and filter globally issued tickets in real-time.
-          </p>
-        </div>
+    <Page>
+      <PageHead title={k.title} note={live.data && filter === "All" && total > 0 ? k.count(total) : undefined} />
+      <Segments
+        label={k.status}
+        value={filter}
+        onChange={(next) => {
+          setFilter(next);
+          setPage(1);
+        }}
+        options={FILTERS.map((value) => ({ value, label: k.states[value] }))}
+        className="mb-4 max-sm:[&>button]:px-1.5 sm:w-[440px]"
+      />
 
-        <div className="flex items-center gap-3 bg-background border border-card-border px-4 py-2 rounded-xl">
-          <Filter size={18} className="text-subtext" />
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            className="bg-transparent font-bold text-text focus:outline-none"
-          >
-            <option value="All">All Statuses</option>
-            <option value="Active">Active</option>
-            <option value="Used">Used</option>
-            <option value="Refunded">Refunded</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Main Table View */}
-      <div className="bg-card border border-card-border rounded-3xl overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          {loading && tickets.length === 0 ? (
-            <div className="py-20 flex justify-center items-center gap-3 text-primary">
-              <Loader2 className="animate-spin" size={24} />
-              <span className="font-bold">Syncing ledgers...</span>
-            </div>
-          ) : tickets.length === 0 ? (
-            <div className="py-20 text-center">
-              <TicketIcon className="mx-auto h-12 w-12 text-subtext/30 mb-4" />
-              <h3 className="text-lg font-bold text-text mb-1">
-                No Tickets Found
-              </h3>
-              <p className="text-subtext">No tickets match this criteria.</p>
-            </div>
+      {live.error || live.silent ? (
+        <Failed live={live} className="rounded-panel bg-panel" />
+      ) : !rows ? (
+        <BoneRows rows={8} />
+      ) : !rows.length ? (
+        <div className="rounded-panel bg-panel">
+          {filter === "All" ? (
+            <Nothing title={k.none} text={k.noneText} picture={kindObject.All.src} />
           ) : (
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-card-border/30 text-subtext text-xs uppercase tracking-wider border-b border-card-border">
-                  <th className="p-5 font-bold">Ticket Hash</th>
-                  <th className="p-5 font-bold">Event Dest.</th>
-                  <th className="p-5 font-bold">Attendee</th>
-                  <th className="p-5 font-bold">Placement</th>
-                  <th className="p-5 font-bold text-right">State</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-card-border">
-                {tickets.map((ticket) => (
-                  <tr
-                    key={ticket._id}
-                    className="hover:bg-card-border/10 transition-colors group"
-                  >
-                    {/* Hash */}
-                    <td className="p-5">
-                      <div className="font-mono text-xs text-text font-bold bg-background inline-block px-2 py-1 border border-card-border rounded-md">
-                        {ticket.qr_code.substring(0, 15)}...
-                      </div>
-                      <div className="text-xs text-subtext mt-1 space-x-1">
-                        <span>Issued:</span>
-                        <span className="font-bold">
-                          {new Date(ticket.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                    </td>
-
-                    {/* Event */}
-                    <td className="p-5">
-                      {ticket.event_id ? (
-                        <div className="flex items-center gap-3">
-                          {ticket.event_id.imageUrl ? (
-                            <img
-                              src={ticket.event_id.imageUrl}
-                              className="w-10 h-10 rounded-lg object-cover bg-card-border shrink-0"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-lg bg-card-border/50 shrink-0" />
-                          )}
-                          <div>
-                            <div className="font-bold text-text text-sm truncate max-w-37.5">
-                              {ticket.event_id.title}
-                            </div>
-                            <div className="text-xs text-subtext">
-                              {new Date(
-                                ticket.event_id.date,
-                              ).toLocaleDateString()}
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-subtext italic text-sm">
-                          Unknown
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Attendee */}
-                    <td className="p-5">
-                      {ticket.attendee_id ? (
-                        <div className="flex items-center gap-2">
-                          <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                            <UserIcon size={14} />
-                          </div>
-                          <div>
-                            <div className="font-bold text-text text-sm truncate max-w-30">
-                              {ticket.attendee_id.name}
-                            </div>
-                            <div className="text-xs text-subtext truncate max-w-30">
-                              {ticket.attendee_id.email}
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-subtext italic text-sm">
-                          Guest
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Seat */}
-                    <td className="p-5">
-                      {ticket.seat_id ? (
-                        <div className="flex flex-col">
-                          <span className="font-bold text-text text-sm">
-                            Seat {ticket.seat_id.number}
-                          </span>
-                          <span className="text-xs text-primary font-bold">
-                            {ticket.seat_id.section_id?.name || "Gen Ad"}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-subtext italic text-sm">N/A</span>
-                      )}
-                    </td>
-
-                    {/* Status */}
-                    <td className="p-5 text-right flex justify-end gap-2 items-center">
-                      {getStatusBadge(ticket.status)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <Nothing title={k.noneState} text={k.noneStateText}>
+              <Button kind="quiet" onClick={() => setFilter("All")}>
+                {k.showAll}
+              </Button>
+            </Nothing>
           )}
         </div>
+      ) : wide ? (
+        <Table
+          label={k.title}
+          busy={live.stale}
+          foot={pager}
+          head={
+            <>
+              <Th>{k.buyer}</Th>
+              <Th>{k.event}</Th>
+              <Th className="max-lg:hidden">{k.seat}</Th>
+              <Th className="max-desk:hidden">{k.bought}</Th>
+              <Th>{k.status}</Th>
+            </>
+          }
+        >
+          {rows.map((r) => (
+            <Row key={r._id} onOpen={() => setOpen(r)} chosen={r._id === open?._id}>
+              <Td className="max-w-[230px]">
+                <button type="button" onClick={() => setOpen(r)} className="flex w-full items-center gap-3 text-left">
+                  <Avatar name={r.attendee_id?.name} src={r.attendee_id?.profile_photo} size={36} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{r.attendee_id?.name ?? k.noBuyer}</span>
+                    <span className="block truncate text-sm text-soft">{r.attendee_id?.email}</span>
+                  </span>
+                </button>
+              </Td>
+              <Td className="max-w-[260px]">
+                <span className="flex items-center gap-3">
+                  {r.event_id && <DateLeaf date={r.event_id.date} category={kindOf(r)?.category} size={40} />}
+                  <span className="min-w-0">
+                    <span className="line-clamp-1">{r.event_id?.title ?? k.noEvent}</span>
+                    <span className="block truncate text-sm text-soft lg:hidden">{seatOf(r)}</span>
+                  </span>
+                </span>
+              </Td>
+              <Td className="max-lg:hidden">{seatOf(r)}</Td>
+              <Td className="whitespace-nowrap text-soft max-desk:hidden">{f.date(r.createdAt)}</Td>
+              <Td>
+                <TicketStatus state={r.status} />
+              </Td>
+            </Row>
+          ))}
+        </Table>
+      ) : (
+        <Cards label={k.title} foot={pager} busy={live.stale}>
+          {rows.map((r) => (
+            <li key={r._id}>
+              <button type="button" onClick={() => setOpen(r)} className="flex w-full items-center gap-3.5 px-4 py-3 text-left">
+                {r.event_id ? <DateLeaf date={r.event_id.date} category={kindOf(r)?.category} size={46} /> : <span className="size-[46px] shrink-0 rounded-[13px] bg-hollow" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{r.attendee_id?.name ?? k.noBuyer}</span>
+                  <span className="block truncate text-sm text-soft">{r.event_id?.title ?? k.noEvent}</span>
+                  <span className="block truncate text-sm text-soft">{seatOf(r)}</span>
+                </span>
+                <TicketStatus state={r.status} />
+              </button>
+            </li>
+          ))}
+        </Cards>
+      )}
+      {shown && <TicketSheet ticket={shown} event={kindOf(shown)} onClose={() => setOpen(null)} />}
+    </Page>
+  );
+}
 
-        {/* Pagination Footer */}
-        {totalTickets > 0 && (
-          <div className="flex items-center justify-between p-4 border-t border-card-border bg-background/50">
-            <span className="text-sm font-medium text-subtext">
-              Showing {(page - 1) * limit + 1} to{" "}
-              {Math.min(page * limit, totalTickets)} of {totalTickets} metrics
-            </span>
-            <div className="flex gap-2">
-              <button
-                disabled={page === 1}
-                onClick={() => setPage(page - 1)}
-                className="p-2 border border-card-border rounded-xl text-subtext hover:text-text disabled:opacity-50 transition-colors bg-card shadow-sm"
-              >
-                <ChevronLeft size={20} />
-              </button>
-              <button
-                disabled={page * limit >= totalTickets}
-                onClick={() => setPage(page + 1)}
-                className="p-2 border border-card-border rounded-xl text-subtext hover:text-text disabled:opacity-50 transition-colors bg-card shadow-sm"
-              >
-                <ChevronRight size={20} />
-              </button>
+function TicketSheet({ ticket, event, onClose }: { ticket: TicketRow; event?: EventRow; onClose: () => void }) {
+  const { t, f } = useTranslation();
+  const k = t.tickets;
+  const kind = event?.ticket_categories.find((c) => c.category_id === ticket.category_id);
+  const facts = [
+    [k.buyer, ticket.attendee_id?.name ?? k.noBuyer],
+    ...(ticket.attendee_id ? [[t.settings.email, ticket.attendee_id.email]] : []),
+    [k.bought, `${f.date(ticket.createdAt)}, ${f.time(ticket.createdAt)}`],
+    ...(kind ? [[k.kind, kind.name], [k.price, kind.price > 0 ? money(kind.price) : t.common.free]] : []),
+  ];
+  return (
+    <Shell label={k.chosen} onClose={onClose} className="sheet mr-0 ml-auto h-dvh max-h-none w-full max-w-[420px] sm:rounded-l-[26px]">
+      <div className="flex h-full flex-col overflow-y-auto">
+        <div className="flex items-center justify-between py-3 pr-3 pl-6">
+          <TicketStatus state={ticket.status} />
+          <IconButton icon={X} label={t.common.close} onClick={onClose} autoFocus />
+        </div>
+        <div className="px-6 pt-2 pb-8">
+          <UprightTicket
+            title={ticket.event_id?.title ?? k.noEvent}
+            date={ticket.event_id?.date}
+            venue={event?.venue_id?.name}
+            category={event?.category}
+            image={ticket.event_id?.imageUrl}
+            seed={ticket.event_id?._id ?? ticket._id}
+            section={ticket.seat_id?.section_id?.name ?? "–"}
+            seat={ticket.seat_id?.number}
+            state={ticket.status}
+          />
+          <dl className="mt-7 overflow-hidden rounded-panel bg-panel px-5 py-1.5">
+            {facts.map(([name, value]) => (
+              <div key={name} className="flex justify-between gap-5 border-t border-line py-2.5 first:border-0">
+                <dt className="shrink-0 text-soft">{name}</dt>
+                <dd className="min-w-0 text-right font-semibold break-words">{value}</dd>
+              </div>
+            ))}
+            <div className="flex items-center justify-between gap-5 border-t border-line py-1.5">
+              <dt className="shrink-0 text-soft">{k.code}</dt>
+              <dd className="flex min-w-0 items-center gap-1">
+                {/* The end of the code tells tickets apart; the whole of it opens the door, so it is not on show. */}
+                <span className="figures truncate font-semibold">…{ticket.qr_code.slice(-8)}</span>
+                <IconButton icon={Copy} label={k.copy} onClick={() => navigator.clipboard.writeText(ticket.qr_code).then(() => toast(k.copied))} size={36} />
+              </dd>
             </div>
-          </div>
-        )}
+          </dl>
+          <p className="mt-3 px-1 text-sm text-soft">{k.checked}</p>
+          {event && (
+            <Link to={`/events/${event._id}`} className="mt-5 flex items-center gap-1.5 px-1 font-semibold hover:underline">
+              {k.openEvent}
+              <ArrowRight size={17} strokeWidth={2.4} aria-hidden />
+            </Link>
+          )}
+        </div>
       </div>
-    </div>
+    </Shell>
   );
 }
