@@ -28,16 +28,28 @@ export function errorMessage(err: unknown): string {
   return match ? match[1] : message;
 }
 
+/** Convex waits for the network without end. A form gives up after a while, and says so. */
+const PATIENCE = 20000;
+export const NO_ANSWER = "no-answer";
+
+export type Outcome = { success: boolean; message?: string; [key: string]: any };
+
 /**
  * Awaits a Convex call and reports the outcome as a value instead of throwing:
  *   const data = await call(convex.mutation(api.venues.add, {...}));
  *   if (data.success) { ... } else { setError(data.message); }
+ * When nobody answers in time, the message is NO_ANSWER. `patience: 0` waits as long as it takes.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function call(request: Promise<any>): Promise<any> {
+export async function call(request: Promise<any>, patience = PATIENCE): Promise<Outcome> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return { success: true, ...(await request) };
+    const late = new Promise<never>((_, reject) => {
+      if (patience) timer = setTimeout(() => reject(new Error(NO_ANSWER)), patience);
+    });
+    return { success: true, ...(await Promise.race([request, late])) };
   } catch (err) {
     return { success: false, message: errorMessage(err) };
+  } finally {
+    clearTimeout(timer);
   }
 }

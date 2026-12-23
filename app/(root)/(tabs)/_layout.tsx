@@ -1,62 +1,40 @@
-import { useTheme } from '@/context/ThemeContext';
-import { MaterialIcons } from '@expo/vector-icons';
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { useTheme } from "@/context/ThemeContext";
+import { useNotificationTaps } from "@/hooks/usePushNotifications";
+import { font } from "@/theme/tokens";
+import { MaterialIcons } from "@expo/vector-icons";
+import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { useTranslation } from "react-i18next";
 
-export default function TabLayout() {
-  const { colors, isDark } = useTheme();
-  const { t } = useTranslation();
+const TABS = [
+  { name: "home", label: "tabs.home", sf: { default: "megaphone", selected: "megaphone.fill" }, icon: "campaign" },
+  { name: "ticket", label: "tabs.tickets", sf: { default: "ticket", selected: "ticket.fill" }, icon: "confirmation-number" },
+  { name: "history", label: "tabs.history", sf: { default: "clock", selected: "clock.fill" }, icon: "history" },
+  { name: "profile", label: "tabs.profile", sf: { default: "person", selected: "person.fill" }, icon: "person" },
+] as const;
 
+/** The tab bar of the phone itself, in the colours of the app. */
+export default function TabsLayout() {
+  const { c } = useTheme();
+  const { t } = useTranslation();
+  useNotificationTaps();
   return (
     <NativeTabs
-      backgroundColor={colors.tabBar}
-      iconColor={{
-        default: colors.tabBarIcon,
-        selected: colors.primary,
-      }}
+      backgroundColor={c.panel}
+      tintColor={c.accent}
+      iconColor={{ default: c.soft, selected: c.accent }}
       labelStyle={{
-        selected: {
-          color: colors.primary,
-          fontWeight: '700',
-        },
-        default: {
-          color: colors.tabBarIcon,
-        }
+        default: { color: c.soft, fontFamily: font.semi },
+        selected: { color: c.accent, fontFamily: font.semi },
       }}
-      rippleColor={isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}
-      indicatorColor={colors.primaryLight}
+      rippleColor={c.line}
+      indicatorColor={c.hollow}
     >
-      <NativeTabs.Trigger name="home">
-        <NativeTabs.Trigger.Icon
-          sf="house"
-          src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="home" />}
-        />
-        <NativeTabs.Trigger.Label>{t("tabs.home")}</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-
-      <NativeTabs.Trigger name="ticket">
-        <NativeTabs.Trigger.Icon
-          sf="ticket"
-          src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="local-activity" />}
-        />
-        <NativeTabs.Trigger.Label>{t("tabs.tickets")}</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-
-      <NativeTabs.Trigger name="history">
-        <NativeTabs.Trigger.Icon
-          sf="clock"
-          src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="history" />}
-        />
-        <NativeTabs.Trigger.Label>{t("tabs.history")}</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-
-      <NativeTabs.Trigger name="profile">
-        <NativeTabs.Trigger.Icon
-          sf="person"
-          src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="person" />}
-        />
-        <NativeTabs.Trigger.Label>{t("tabs.profile")}</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
+      {TABS.map((tab) => (
+        <NativeTabs.Trigger key={tab.name} name={tab.name}>
+          <NativeTabs.Trigger.Icon sf={tab.sf} src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name={tab.icon} />} />
+          <NativeTabs.Trigger.Label>{t(tab.label)}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      ))}
     </NativeTabs>
   );
 }

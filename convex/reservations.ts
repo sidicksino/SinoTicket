@@ -104,7 +104,13 @@ export const mine = query({
           ...stamp(r),
           expires_at: iso(r.expires_at),
           event_id: event
-            ? { _id: event._id, title: event.title, date: iso(event.date), venue_id: event.venue_id }
+            ? {
+                _id: event._id,
+                title: event.title,
+                category: event.category,
+                date: iso(event.date),
+                venue_id: event.venue_id,
+              }
             : null,
           seat_id: seat
             ? { _id: seat._id, number: seat.number, section_id: seat.section_id, status: seat.status }

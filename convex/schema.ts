@@ -35,6 +35,7 @@ export default defineSchema({
     phone_number: v.optional(v.union(v.string(), v.null())),
     preferences: v.optional(v.any()),
     is_verified: v.boolean(),
+    // Where tokens were kept before the push_tokens table. Saved users still have it, nothing reads it.
     push_tokens: v.array(v.string()),
     last_login: v.optional(v.number()),
     // Mirror of Clerk publicMetadata.role, refreshed on every sign-in.
@@ -42,6 +43,14 @@ export default defineSchema({
   })
     .index("by_user_id", ["user_id"])
     .index("by_email", ["email"]),
+
+  // One row per phone: its Expo push token, and the person signed in on it.
+  push_tokens: defineTable({
+    token: v.string(),
+    user_id: v.id("users"),
+  })
+    .index("by_token", ["token"])
+    .index("by_user", ["user_id"]),
 
   venues: defineTable({
     name: v.string(),

@@ -1,4 +1,5 @@
-import { api } from "@/lib/convex";
+import { api, clearCache } from "@/lib/convex";
+import { rememberSession, useKnownSession } from "@/lib/session";
 import { useUser } from "@clerk/expo";
 import { useConvexAuth, useMutation } from "convex/react";
 import { useEffect, useRef } from "react";
@@ -10,8 +11,15 @@ import { useEffect, useRef } from "react";
 export default function UserSync() {
   const { isAuthenticated } = useConvexAuth();
   const { user } = useUser();
+  const { known, signedIn } = useKnownSession();
   const store = useMutation(api.users.store);
   const syncedFor = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!known) return;
+    rememberSession(signedIn);
+    if (!signedIn) clearCache().catch(() => {});
+  }, [known, signedIn]);
 
   useEffect(() => {
     if (!isAuthenticated || !user || syncedFor.current === user.id) return;

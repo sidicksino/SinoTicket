@@ -1,58 +1,17 @@
-import LoadingScreen from "@/components/LoadingScreen";
-import { useTheme } from "@/context/ThemeContext";
-import { useAuth } from "@clerk/expo";
+import { papers } from "@/theme/tokens";
+import { useKnownSession } from "@/lib/session";
 import { Redirect, Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 
-const Layout = () => {
-  const { isSignedIn, isLoaded } = useAuth();
-  const { isDark } = useTheme();
+export default function AuthLayout() {
+  const { signedIn } = useKnownSession();
 
-  if (!isLoaded) {
-    return <LoadingScreen />;
-  }
-
-  if (isSignedIn) {
-    return <Redirect href={"/"} />;
-  }
+  // Not through "/", which would play the intro again.
+  if (signedIn) return <Redirect href="/(root)/(tabs)/home" />;
 
   return (
-    <>
-      <Stack>
-        <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-        <Stack.Screen name="welcome" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="sign-up"
-          options={{
-            headerShown: false,
-            animation: "slide_from_right",
-          }}
-        />
-        <Stack.Screen
-          name="sign-in"
-          options={{
-            headerShown: false,
-            animation: "slide_from_right",
-          }}
-        />
-        <Stack.Screen
-          name="sign-up-phone"
-          options={{
-            headerShown: false,
-            animation: "slide_from_right",
-          }}
-        />
-        <Stack.Screen
-          name="forgot-password"
-          options={{
-            headerShown: false,
-            animation: "slide_from_right",
-          }}
-        />
-      </Stack>
-      <StatusBar style={isDark ? "light" : "dark"} />
-    </>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: papers.azur } }}>
+      <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
+      <Stack.Screen name="welcome" options={{ animation: "fade" }} />
+    </Stack>
   );
-};
-
-export default Layout;
+}

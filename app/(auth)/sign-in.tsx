@@ -1,233 +1,131 @@
-import AuthScreen, {
-  AuthDivider,
-  AuthError,
-  AuthFooterLink,
-} from "@/components/auth/AuthScreen";
-import SocialButton from "@/components/auth/SocialButton";
-import CustomButton from "@/components/CustomButton";
-import InputField from "@/components/InputField";
-import { useTheme } from "@/context/ThemeContext";
-import useSocialAuth from "@/hooks/useSocialAuth";
-import { useClerk, useSignIn } from "@clerk/expo";
-import { useRouter } from "expo-router";
-import React from "react";
+import { Instead, Or } from "@/components/auth/Choices";
+import { FormPage } from "@/components/ui/FormPage";
+import { CodeStep } from "@/components/auth/CodeStep";
+import { GoogleButton } from "@/components/auth/GoogleButton";
+import { Button, TextLink } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
+import { Note } from "@/components/ui/States";
+import { useCompact } from "@/hooks/useCompact";
+import { useGoogle } from "@/hooks/useGoogle";
+import { useSteps } from "@/hooks/useSteps";
+import { emailProblem, explain, type Problem } from "@/lib/clerkError";
+import { useSignIn } from "@clerk/expo";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, TouchableOpacity, View } from "react-native";
+import { View, type TextInput } from "react-native";
 
-const SignIn = () => {
-  // @ts-ignore — @clerk/expo v3 types are stricter than runtime; signIn IS a full resource
-  const { signIn, fetchStatus } = useSignIn();
-  const { setActive } = useClerk();
-  const router = useRouter();
-  const { handleGoogleAuth, loading: googleLoading } = useSocialAuth();
-  const { colors } = useTheme();
+export default function SignIn() {
   const { t } = useTranslation();
+  const router = useRouter();
+  const compact = useCompact();
+  const params = useLocalSearchParams<{ email?: string }>();
+  const { signIn } = useSignIn();
+  const google = useGoogle();
 
-  const [emailAddress, setEmailAddress] = React.useState("");
-  const [password, setPassword] = React.useState("");
-  const [code, setCode] = React.useState("");
-  const [apiError, setApiError] = React.useState("");
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [isMfaPending, setIsMfaPending] = React.useState(false);
+  const [email, setEmail] = useState(params.email ?? "");
+  const [password, setPassword] = useState("");
+  /** Clerk wants to be sure on a phone it has never seen, and sends a code. */
+  const [askCode, setAskCode] = useState(false);
+  const { run, fail, clear, at, has, busy } = useSteps();
+  const passwordField = useRef<TextInput>(null);
+  const address = email.trim().toLowerCase();
 
-  const handleSubmit = async () => {
-    if (!signIn || isSubmitting) return;
-    setApiError("");
-    setIsSubmitting(true);
-
-    if (!emailAddress) {
-      setApiError(t("auth.emailOrPhoneRequired"));
-      setIsSubmitting(false);
-      return;
-    }
-
-    if (emailAddress.includes("@")) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(emailAddress)) {
-        setApiError(t("auth.invalidEmail"));
-        setIsSubmitting(false);
-        return;
-      }
-    }
-
-    try {
-      const { error } = await (signIn as any).create({
-        identifier: emailAddress,
-        password,
-      });
-
-      if (error) {
-        const msg =
-          (error as any).errors?.[0]?.longMessage ||
-          (error as any).errors?.[0]?.message ||
-          t("auth.loginFailed");
-        setApiError(msg);
-        return;
-      }
-
-      if ((signIn as any).status === "complete") {
-        if ((signIn as any).createdSessionId) {
-          await setActive({ session: (signIn as any).createdSessionId });
-        }
-        router.replace("/(root)/(tabs)/home");
-      } else if ((signIn as any).status === "needs_second_factor") {
-        try {
-          await (signIn as any).prepareSecondFactor({ strategy: "email_code" });
-          setIsMfaPending(true);
-        } catch (mfaErr: any) {
-          const msg =
-            mfaErr.errors?.[0]?.longMessage || t("auth.failedToSendCode");
-          setApiError(msg);
-        }
-      } else {
-        setApiError(t("auth.loginFailedRetry"));
-      }
-    } catch (err: any) {
-      console.error("Sign in error:", JSON.stringify(err, null, 2));
-      const msg =
-        err.errors?.[0]?.longMessage ||
-        err.errors?.[0]?.message ||
-        err.message ||
-        t("auth.unexpectedError");
-      setApiError(msg);
-    } finally {
-      setIsSubmitting(false);
-    }
+  const sendCode = async () => {
+    const { error } = await signIn.mfa.sendEmailCode();
+    if (error) return explain(error, t);
+    setAskCode(true);
   };
 
-  const handleVerify = async () => {
-    if (!signIn || isSubmitting) return;
-    setApiError("");
-    setIsSubmitting(true);
-    try {
-      await (signIn as any).mfa?.verifyEmailCode({ code });
-
-      if ((signIn as any).status === "complete") {
-        if ((signIn as any).createdSessionId) {
-          await setActive({ session: (signIn as any).createdSessionId });
-        }
-        router.replace("/(root)/(tabs)/home");
-      } else {
-        setApiError(t("auth.verificationNotComplete"));
-      }
-    } catch (err: any) {
-      console.error("Verify error:", JSON.stringify(err, null, 2));
-      const msg =
-        err.errors?.[0]?.longMessage ||
-        err.errors?.[0]?.message ||
-        err.message ||
-        t("auth.unexpectedError");
-      setApiError(msg);
-    } finally {
-      setIsSubmitting(false);
-    }
+  /** Password accepted, or code accepted: open the session, or ask for the next proof. */
+  const proceed = async () => {
+    const status = signIn.status as string;
+    if (status === "needs_client_trust" || status === "needs_second_factor") return sendCode();
+    if (status !== "complete") return { text: t("auth.error.incomplete") };
+    const { error } = await signIn.finalize();
+    if (error) return explain(error, t);
   };
 
-  const goBack = router.canGoBack() ? () => router.back() : undefined;
+  const submit = () => {
+    const found: Problem[] = [];
+    const wrongEmail = emailProblem(address, t);
+    if (wrongEmail) found.push({ field: "email", text: wrongEmail });
+    if (!password) found.push({ field: "password", text: t("auth.error.passwordMissing") });
+    if (found.length) return fail(...found);
+    return run(async () => {
+      const { error } = await signIn.password({ identifier: address, password });
+      return error ? explain(error, t) : proceed();
+    });
+  };
 
-  if (isMfaPending) {
+  const verify = (code: string) =>
+    run(async () => {
+      const { error } = await signIn.mfa.verifyEmailCode({ code });
+      return error ? explain(error, t) : proceed();
+    });
+
+  const backToForm = () => {
+    setAskCode(false);
+    clear();
+  };
+
+  if (askCode)
     return (
-      <AuthScreen
-        title={t("authUi.mfaTitle")}
-        subtitle={t("authUi.mfaSubtitle")}
-        onBack={() => setIsMfaPending(false)}
-      >
-        <InputField
-          placeholder={t("auth.enterVerificationCode")}
-          icon="key-outline"
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoFocus
-          value={code}
-          onChangeText={setCode}
-        />
-        <AuthError message={apiError} />
-        <CustomButton
-          title={t("auth.verify")}
-          onPress={handleVerify}
-          loading={isSubmitting}
-          disabled={!code}
-          className="mt-2"
-        />
-      </AuthScreen>
+      <FormPage title={t("auth.codeTitle")} text={t("auth.trustText", { email: address })} onBack={backToForm}>
+        <CodeStep onSubmit={verify} onResend={() => run(sendCode)} onChange={clear} busy={busy} error={at("code")} problem={at()} />
+      </FormPage>
     );
-  }
 
-  const isLoading = fetchStatus === "fetching" || isSubmitting;
-
+  const unknown = has("form_identifier_not_found");
+  const problem = at() ?? google.problem;
   return (
-    <AuthScreen
-      title={t("authUi.signInTitle")}
-      subtitle={t("authUi.signInSubtitle")}
-      onBack={goBack}
-      footer={
-        <AuthFooterLink
-          prompt={t("auth.dontHaveAccount")}
-          action={t("auth.signUp")}
-          onPress={() => router.replace("/(auth)/sign-up")}
-        />
-      }
+    <FormPage
+      title={t("auth.signInTitle")}
+      footer={<Instead question={t("auth.noAccount")} answer={t("auth.signUp")} onPress={() => router.replace({ pathname: "/(auth)/sign-up", params: unknown ? { email: address } : {} })} />}
     >
-      <InputField
-        placeholder={t("authUi.emailOrPhone")}
-        icon="mail-outline"
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="email-address"
-        textContentType="username"
-        autoComplete="email"
-        returnKeyType="next"
-        value={emailAddress}
-        onChangeText={(val) => {
-          setEmailAddress(val);
-          setApiError("");
-        }}
-      />
-      <InputField
-        placeholder={t("auth.password")}
-        icon="lock-closed-outline"
-        secureTextEntry
-        textContentType="password"
-        autoComplete="password"
-        returnKeyType="go"
-        onSubmitEditing={handleSubmit}
-        value={password}
-        onChangeText={(val) => {
-          setPassword(val);
-          setApiError("");
-        }}
-      />
-
-      <View style={{ alignItems: "flex-end", marginBottom: 20 }}>
-        <TouchableOpacity
-          onPress={() => router.push("/(auth)/forgot-password")}
-          hitSlop={8}
-          accessibilityRole="link"
-        >
-          <Text style={{ fontSize: 14, fontWeight: "600", color: colors.primary }}>
-            {t("auth.forgotPassword")}
-          </Text>
-        </TouchableOpacity>
+      <View style={{ gap: compact ? 11 : 15 }}>
+        <Field
+          label={t("auth.email")}
+          icon="mail"
+          placeholder={t("auth.emailPlaceholder")}
+          value={email}
+          onChangeText={(value) => {
+            setEmail(value);
+            clear();
+          }}
+          error={at("email")}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="username"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordField.current?.focus()}
+        />
+        <Field
+          ref={passwordField}
+          label={t("auth.password")}
+          icon="lock"
+          secret
+          value={password}
+          onChangeText={(value) => {
+            setPassword(value);
+            clear();
+          }}
+          error={at("password")}
+          autoCapitalize="none"
+          autoComplete="current-password"
+          textContentType="password"
+          returnKeyType="go"
+          onSubmitEditing={submit}
+        />
+        <TextLink label={t("auth.forgot")} onPress={() => router.push({ pathname: "/(auth)/forgot-password", params: { email: address } })} style={{ alignSelf: "flex-end" }} />
       </View>
-
-      <AuthError message={apiError} />
-      <CustomButton
-        title={t("auth.logIn")}
-        onPress={handleSubmit}
-        loading={isLoading}
-        disabled={!emailAddress || !password}
-      />
-
-      <AuthDivider />
-
-      <SocialButton
-        title={t("authUi.continueWithGoogle")}
-        image={require("@/assets/icons/google-icon.png")}
-        onPress={handleGoogleAuth}
-        loading={googleLoading}
-      />
-    </AuthScreen>
+      {problem && <Note icon="alert" tone="bad">{problem}</Note>}
+      <Button label={t("auth.signIn")} onPress={submit} loading={busy} disabled={google.loading} />
+      <Or />
+      <GoogleButton onPress={google.start} loading={google.loading} disabled={busy} />
+    </FormPage>
   );
-};
-
-export default SignIn;
+}

@@ -1,108 +1,215 @@
 @import "tailwindcss";
 
-/* Tailwind CSS v4 Theme Configuration */
+/* Anybody 900 in eleven widths (brand/poster.ts chooses) and Instrument Sans. Licences beside the files. */
+@font-face { font-family: "Poster-50"; src: url("./assets/fonts/Poster-50.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Poster-58"; src: url("./assets/fonts/Poster-58.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Poster-66"; src: url("./assets/fonts/Poster-66.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Poster-75"; src: url("./assets/fonts/Poster-75.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Poster-85"; src: url("./assets/fonts/Poster-85.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Poster-95"; src: url("./assets/fonts/Poster-95.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Poster-105"; src: url("./assets/fonts/Poster-105.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Poster-116"; src: url("./assets/fonts/Poster-116.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Poster-128"; src: url("./assets/fonts/Poster-128.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Poster-139"; src: url("./assets/fonts/Poster-139.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Poster-150"; src: url("./assets/fonts/Poster-150.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Instrument Sans"; font-weight: 400; src: url("./assets/fonts/InstrumentSans-400.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Instrument Sans"; font-weight: 500; src: url("./assets/fonts/InstrumentSans-500.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Instrument Sans"; font-weight: 600; src: url("./assets/fonts/InstrumentSans-600.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Instrument Sans"; font-weight: 700; src: url("./assets/fonts/InstrumentSans-700.woff2") format("woff2"); font-display: swap; }
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Components name a role, never a colour, and get the right one for where they are:
+   on the neutral ground, on coloured paper (.on-paper), or in the dark of the hall (.in-house). */
+@theme inline {
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-hollow: var(--hollow);
+  --color-text: var(--text);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-solid: var(--solid);
+  --color-on-solid: var(--on-solid);
+  --color-accent: var(--accent);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+
+  --font-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius-control: 13px;
+  --radius-panel: 22px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --animate-breathe: breathe 1.7s ease-in-out infinite;
+  --animate-hole: hole 1.05s ease-in-out infinite;
+}
+
 @theme {
-  /* ─── Brand (static) ───────────────────────── */
-  --color-primary:       #3B82F6;
-  --color-primary-light: rgba(59,130,246,0.18);
-
-  /* ─── Surfaces (dynamic via CSS vars) ──────── */
-  --color-background:    var(--th-background);
-  --color-card:          var(--th-card);
-  --color-card-border:   var(--th-card-border);
-  --color-input-bg:      var(--th-input-bg);
-
-  /* ─── Typography (dynamic) ─────────────────── */
-  --color-text:          var(--th-text);
-  --color-subtext:       var(--th-subtext);
-  --color-border:        var(--th-border);
-
-  /* ─── Overlays ─────────────────────────────── */
-  --color-overlay:        rgba(0,0,0,0.35);
-  --color-overlay-light:  rgba(0,0,0,0.20);
-  --color-overlay-medium: rgba(0,0,0,0.55);
-  --color-overlay-dark:   rgba(0,0,0,0.85);
-
-  /* ─── Seat States ──────────────────────────── */
-  --color-seat-available: #1F2937;
-  --color-seat-selected:  #3B82F6;
-  --color-seat-reserved:  #F59E0B;
-  --color-seat-booked:    #EF4444;
-
-  /* ─── Feedback ─────────────────────────────── */
-  --color-success:   #22C55E;
-  --color-error:     #EF4444;
-  --color-warning:   #F59E0B;
-
-  /* ─── Base ─────────────────────────────────── */
-  --color-white:       #FFFFFF;
-  --color-black:       #000000;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.625rem;
 }
 
-/* ─── Dark theme (default) ─────────────────────────── */
-:root, .dark {
-  --th-background:    #0B0F19;
-  --th-card:          #121826;
-  --th-card-border:   #1F2937;
-  --th-input-bg:      #111827;
-  --th-text:          #E5E7EB;
-  --th-subtext:       #9CA3AF;
-  --th-border:        #1F2937;
-  color-scheme: dark;
-}
-
-/* ─── Light theme ──────────────────────────────────── */
-.light {
-  --th-background:    #F9FAFB;
-  --th-card:          #FFFFFF;
-  --th-card-border:   #E5E7EB;
-  --th-input-bg:      #F3F4F6;
-  --th-text:          #111827;
-  --th-subtext:       #6B7280;
-  --th-border:        #E5E7EB;
+:root {
+  --ink: #16141a;
+  --ground: #ecedf0;
+  --panel: #ffffff;
+  --raised: #f4f4f6;
+  --hollow: #dddfe4;
+  --text: #16141a;
+  --soft: #5e5b66;
+  --faint: #6c6975;
+  --line: rgba(22, 20, 26, 0.13);
+  --solid: #16141a;
+  --on-solid: #ffffff;
+  --accent: #1f5fdb;
+  --ok: #0b7a3b;
+  --warn: #8a5600;
+  --bad: #c4271b;
   color-scheme: light;
 }
 
-/* ─── Animations ───────────────────────────────────── */
-.animate-orbit {
-  animation: orbit calc(var(--duration) * 1s) linear infinite;
+.dark,
+.in-house {
+  --ground: #111014;
+  --panel: #1c1a21;
+  --raised: #27242d;
+  --hollow: #2b2832;
+  --text: #f6f4f8;
+  --soft: #a7a3b0;
+  --faint: #96929f;
+  --line: rgba(246, 244, 248, 0.15);
+  --solid: #f6f4f8;
+  --on-solid: #16141a;
+  --accent: #8db6ff;
+  --ok: #5be092;
+  --warn: #ffcb4a;
+  --bad: #ff8b78;
+  color-scheme: dark;
 }
 
-.animate-ripple {
-  animation: ripple calc(var(--duration, 3400) * 1ms) ease calc(var(--i, 0) * 0.2s) infinite;
+/* One ink: on coloured paper everything is black. --paper comes from the element. */
+.on-paper {
+  --ground: var(--paper);
+  --panel: #ffffff;
+  --raised: rgba(255, 255, 255, 0.55);
+  --hollow: rgba(22, 20, 26, 0.14);
+  --text: var(--ink);
+  --soft: var(--ink);
+  --faint: var(--ink);
+  --line: rgba(22, 20, 26, 0.3);
+  --solid: var(--ink);
+  --on-solid: var(--paper);
+  --accent: var(--ink);
+  --ok: var(--ink);
+  --warn: var(--ink);
+  --bad: var(--ink);
+  color-scheme: light;
+}
+.on-paper,
+.in-house {
+  color: var(--text);
 }
 
-@keyframes ripple {
-  0%, 100% { transform: translate(-50%, -50%) scale(1); }
-  50%       { transform: translate(-50%, -50%) scale(0.9); }
+@layer base {
+  html {
+    background: var(--ground);
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    scrollbar-color: var(--faint) transparent;
+  }
+  body {
+    min-width: 320px;
+    min-height: 100dvh;
+    background: var(--ground);
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  button,
+  [role="button"],
+  label[for],
+  select {
+    cursor: pointer;
+  }
+  :disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2.5px solid var(--text);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--text);
+    color: var(--ground);
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-@keyframes orbit {
-  0%   { transform: rotate(0deg)   translateY(calc(var(--radius) * 1px)) rotate(0deg); }
-  100% { transform: rotate(360deg) translateY(calc(var(--radius) * 1px)) rotate(-360deg); }
+@utility figures {
+  font-variant-numeric: tabular-nums;
 }
 
-/* ─── Reset & Base ─────────────────────────────────── */
-:root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/* Things you press give way at once. */
+@utility press {
+  transition: transform 110ms var(--ease-out), background-color 120ms, border-color 120ms, color 120ms, opacity 120ms;
+  &:active:not(:disabled) {
+    transform: scale(0.975);
+  }
 }
 
-body {
-  margin: 0;
-  display: flex;
-  min-width: 320px;
-  min-height: 100vh;
-  background-color: var(--th-background);
-  color: var(--th-text);
-  transition: background-color 0.3s ease, color 0.3s ease;
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-#root {
-  width: 100%;
+@keyframes breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+@keyframes hole {
+  0%, 60%, 100% { transform: scale(0.55); opacity: 0.35; }
+  30% { transform: scale(1); opacity: 1; }
+}
+
+/* Dialogs and side sheets are real <dialog> elements: the browser keeps the focus inside. */
+dialog {
+  color: var(--text);
+}
+dialog::backdrop {
+  background: rgba(17, 16, 20, 0.5);
+}
+.dark dialog::backdrop {
+  background: rgba(0, 0, 0, 0.66);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open]::backdrop { animation: appear 140ms ease-out; }
+  dialog[open].box { animation: rise 170ms var(--ease-out); }
+  dialog[open].sheet { animation: slide 200ms var(--ease-out); }
+  .arrive { animation: appear 160ms ease-out; }
+  @keyframes appear { from { opacity: 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
+  @keyframes slide { from { transform: translateX(48px); opacity: 0; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

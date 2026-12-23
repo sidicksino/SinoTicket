@@ -1,97 +1,99 @@
-import { Globe, Moon, Sun } from "lucide-react";
+import { useClerk, useUser } from "@clerk/clerk-react";
+import { ArrowUpRight, ChevronRight, LogOut } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { Page } from "../components/AdminLayout";
+import { LanguageSwitch } from "../components/LanguageSwitch";
+import { Avatar, PageHead } from "../components/ui/Bits";
+import { Button } from "../components/ui/Button";
+import { Segments } from "../components/ui/Segments";
 import { useTheme } from "../context/ThemeContext";
-import { setLocale, useTranslation } from "../i18n";
+import { useTitle, useTranslation } from "../i18n";
+import { useMe } from "../lib/me";
+
+function Rows({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-2 ml-1 font-semibold text-soft">{title}</h2>
+      <div className="overflow-hidden rounded-panel bg-panel [&>*+*]:border-t [&>*+*]:border-line">{children}</div>
+      {note && <p className="mt-2 ml-1 text-sm text-soft">{note}</p>}
+    </section>
+  );
+}
+
+const row = "flex min-h-[60px] w-full items-center justify-between gap-4 px-5 py-2.5";
 
 export default function SettingsManager() {
-  const { theme, toggle } = useTheme();
-  const { t, locale } = useTranslation();
-
+  const { t } = useTranslation();
+  const s = t.settings;
+  const { choice, setTheme } = useTheme();
+  const { signOut } = useClerk();
+  const { user } = useUser();
+  const me = useMe();
+  useTitle(s.title);
+  const open = [
+    { to: "/help-center", label: s.help },
+    { to: "/privacy-policy", label: s.privacy },
+    { to: "/terms-of-service", label: s.terms },
+  ];
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-text">{t("admin.nav.settings")}</h2>
-          <p className="text-subtext mt-1">Manage your platform preferences.</p>
-        </div>
-      </div>
-
-      <div className="pt-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-          
-          {/* Theme Card */}
-          <div className="bg-card rounded-3xl border border-card-border p-6 shadow-sm flex flex-col gap-4">
-            <div className="flex items-center gap-4 text-primary">
-              <div className="p-3 bg-primary/10 rounded-2xl">
-                {theme === "dark" ? <Moon size={24} /> : <Sun size={24} />}
-              </div>
-              <div>
-                <h3 className="font-bold text-text text-lg">Platform Theme</h3>
-                <p className="text-subtext text-xs">Switch between dark and light modes.</p>
-              </div>
-            </div>
-            
-            <div className="mt-4 flex gap-3">
-               <button 
-                 onClick={() => theme !== "light" && toggle()}
-                 className={`flex-1 py-3 px-4 font-bold rounded-xl border flex items-center justify-center gap-2 transition-all ${
-                   theme === "light" 
-                     ? "bg-primary text-white border-primary shadow-lg shadow-primary/20" 
-                     : "bg-input-bg text-subtext border-card-border hover:bg-card-border/50"
-                 }`}
-               >
-                 <Sun size={18} /> Light
-               </button>
-               <button 
-                 onClick={() => theme !== "dark" && toggle()}
-                 className={`flex-1 py-3 px-4 font-bold rounded-xl border flex items-center justify-center gap-2 transition-all ${
-                   theme === "dark" 
-                     ? "bg-primary text-white border-primary shadow-lg shadow-primary/20" 
-                     : "bg-input-bg text-subtext border-card-border hover:bg-card-border/50"
-                 }`}
-               >
-                 <Moon size={18} /> Dark
-               </button>
-            </div>
+    <Page className="max-w-[680px]">
+      <PageHead title={s.title} />
+      <div className="flex flex-col gap-7">
+        <Rows title={s.look}>
+          <div className={row}>
+            <span className="font-semibold">{s.appearance}</span>
+            <Segments
+              label={s.appearance}
+              value={choice}
+              onChange={setTheme}
+              options={[
+                { value: "light", label: s.light },
+                { value: "dark", label: s.dark },
+                { value: "system", label: s.system },
+              ]}
+              className="w-[212px]"
+            />
           </div>
-
-          {/* Language Card */}
-          <div className="bg-card rounded-3xl border border-card-border p-6 shadow-sm flex flex-col gap-4">
-            <div className="flex items-center gap-4 text-primary">
-              <div className="p-3 bg-primary/10 rounded-2xl">
-                <Globe size={24} />
-              </div>
-              <div>
-                <h3 className="font-bold text-text text-lg">System Language</h3>
-                <p className="text-subtext text-xs">Change the language of the dashboard.</p>
-              </div>
-            </div>
-            
-            <div className="mt-4 flex gap-3">
-               <button 
-                 onClick={() => setLocale("en")}
-                 className={`flex-1 py-3 px-4 font-bold rounded-xl border flex items-center justify-center transition-all ${
-                   locale === "en" 
-                     ? "bg-primary text-white border-primary shadow-lg shadow-primary/20" 
-                     : "bg-input-bg text-subtext border-card-border hover:bg-card-border/50"
-                 }`}
-               >
-                 English
-               </button>
-               <button 
-                 onClick={() => setLocale("fr")}
-                 className={`flex-1 py-3 px-4 font-bold rounded-xl border flex items-center justify-center transition-all ${
-                   locale === "fr" 
-                     ? "bg-primary text-white border-primary shadow-lg shadow-primary/20" 
-                     : "bg-input-bg text-subtext border-card-border hover:bg-card-border/50"
-                 }`}
-               >
-                 Français
-               </button>
-            </div>
+          <div className={row}>
+            <span className="font-semibold">{s.language}</span>
+            <LanguageSwitch long className="w-[212px]" />
           </div>
+        </Rows>
 
-        </div>
+        <Rows title={s.account}>
+          <div className={row}>
+            <div className="flex min-w-0 items-center gap-3.5">
+              <Avatar name={me.name} src={user?.hasImage ? user.imageUrl : null} size={42} />
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{me.name}</p>
+                <p className="truncate text-sm text-soft">{me.email}</p>
+              </div>
+            </div>
+            <span className="shrink-0 text-soft">{t.users.admin}</span>
+          </div>
+        </Rows>
+
+        <Rows title={s.public} note={s.publicNote}>
+          {open.map(({ to, label }) => (
+            <a key={to} href={to} target="_blank" rel="noreferrer" className={`${row} font-semibold hover:bg-raised`}>
+              {label}
+              <ArrowUpRight size={19} strokeWidth={2.3} aria-hidden className="text-faint" />
+            </a>
+          ))}
+        </Rows>
+
+        <Rows title={s.inside}>
+          <Link to="/payment-methods" className={`${row} font-semibold hover:bg-raised`}>
+            {s.payments}
+            <ChevronRight size={19} strokeWidth={2.3} aria-hidden className="text-faint" />
+          </Link>
+        </Rows>
+
+        <Button kind="danger" size="lg" icon={LogOut} onClick={() => signOut()}>
+          {s.signOut}
+        </Button>
       </div>
-    </div>
+    </Page>
   );
 }

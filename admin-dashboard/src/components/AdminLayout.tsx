@@ -1,202 +1,154 @@
 import { useClerk, useUser } from "@clerk/clerk-react";
-import {
-  Armchair,
-  Bell,
-  Calendar,
-  Layers,
-  LayoutDashboard,
-  LogOut,
-  MapPin,
-  Moon,
-  Settings,
-  Sun,
-  Ticket,
-  Users,
-  Menu,
-  type LucideIcon,
-} from "lucide-react";
+import { Armchair, Ellipsis, House, LayoutGrid, LogOut, MapPin, Megaphone, Moon, Settings, Sun, Ticket, Users, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { useState, useEffect } from "react";
-import { useTheme } from "../context/ThemeContext";
-import { useTranslation } from "../i18n";
+import { heroFacing } from "../brand/pictures";
+import { OnPaper, useTheme } from "../context/ThemeContext";
+import { useTranslation, type Texts } from "../i18n";
+import { useOffline } from "../lib/live";
+import { useMe } from "../lib/me";
+import { cn } from "../lib/utils";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { Avatar } from "./ui/Bits";
+import { IconButton } from "./ui/Button";
+import { Shell } from "./ui/Dialog";
+import { OfflineNote } from "./ui/States";
+import { Toaster } from "./ui/Toaster";
 
-interface SidebarItemProps {
-  to: string;
-  icon: LucideIcon;
-  label: string;
-}
+type Place = { to: string; icon: LucideIcon; name: Exclude<keyof Texts["nav"], "main" | "more" | "day" | "night" | "signOut"> };
 
-function SidebarItem({ to, icon: Icon, label }: SidebarItemProps) {
+const work: Place[] = [
+  { to: "/", icon: House, name: "home" },
+  { to: "/events", icon: Megaphone, name: "events" },
+  { to: "/tickets", icon: Ticket, name: "tickets" },
+  { to: "/users", icon: Users, name: "users" },
+];
+const hall: Place[] = [
+  { to: "/venues", icon: MapPin, name: "venues" },
+  { to: "/sections", icon: LayoutGrid, name: "sections" },
+  { to: "/seats", icon: Armchair, name: "seats" },
+];
+const settings: Place = { to: "/settings", icon: Settings, name: "settings" };
+
+/** In the azur sheet beside the page: a row with a word on wide screens, an icon over a word on smaller ones. */
+function SideLink({ to, icon: Icon, name }: Place) {
+  const { t } = useTranslation();
   return (
     <NavLink
       to={to}
       end={to === "/"}
       className={({ isActive }) =>
-        `flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
-          isActive
-            ? "bg-primary text-white shadow-lg shadow-primary/20"
-            : "text-subtext hover:bg-card-border/50"
-        }`
+        cn(
+          "press flex flex-col items-center justify-center gap-1 rounded-control py-2 text-[12px] font-semibold min-[1200px]:h-11 min-[1200px]:flex-row min-[1200px]:justify-start min-[1200px]:gap-3 min-[1200px]:px-3.5 min-[1200px]:py-0 min-[1200px]:text-base",
+          isActive ? "bg-solid text-on-solid" : "hover:bg-hollow",
+        )
       }
     >
-      <Icon size={20} />
-      <span className="font-semibold">{label}</span>
+      <Icon size={20} strokeWidth={2.3} aria-hidden />
+      {t.nav[name]}
     </NavLink>
   );
 }
 
-export default function AdminLayout() {
+function Side() {
   const { signOut } = useClerk();
   const { user } = useUser();
-  const { theme, toggle } = useTheme();
+  const me = useMe();
   const { t } = useTranslation();
-  const location = useLocation();
-
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-
-  // Close sidebar on route change on mobile
-  useEffect(() => {
-    setIsSidebarOpen(false);
-  }, [location.pathname]);
-
+  const { isDark, setTheme } = useTheme();
   return (
-    <div className="flex min-h-screen bg-background text-text relative">
-      {/* Mobile Backdrop */}
-      {isSidebarOpen && (
-        <div
-          className="fixed inset-0 bg-overlay-dark z-40 md:hidden animate-in fade-in transition-opacity"
-          onClick={() => setIsSidebarOpen(false)}
-        />
-      )}
+    <OnPaper paper="azur" className="fixed inset-y-0 left-0 z-20 hidden w-24 flex-col overflow-y-auto px-2 py-4 md:flex min-[1200px]:w-[232px] min-[1200px]:px-4 min-[1200px]:py-6">
+      <img src={heroFacing} alt="SinoTicket" width={609} height={480} className="mx-auto mb-4 h-auto w-[72px] min-[1200px]:mb-6 min-[1200px]:w-[148px]" />
+      <nav aria-label={t.nav.main} className="flex flex-1 flex-col gap-1">
+        {work.map((place) => (
+          <SideLink key={place.to} {...place} />
+        ))}
+        <div aria-hidden className="mx-3 my-2 h-[1.5px] shrink-0 bg-line" />
+        {hall.map((place) => (
+          <SideLink key={place.to} {...place} />
+        ))}
+        <div className="flex-1" />
+        <SideLink {...settings} />
+      </nav>
+      <div className="mt-2 flex flex-col items-center gap-1 min-[1200px]:flex-row min-[1200px]:gap-1 min-[1200px]:pl-2">
+        <NavLink to="/settings" title={me.email} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control max-[1199px]:hidden">
+          <Avatar name={me.name} src={user?.hasImage ? user.imageUrl : null} size={34} />
+          <span className="truncate text-sm font-semibold">{user?.firstName || me.name}</span>
+        </NavLink>
+        <IconButton icon={isDark ? Sun : Moon} label={isDark ? t.nav.day : t.nav.night} onClick={() => setTheme(isDark ? "light" : "dark")} />
+        <IconButton icon={LogOut} label={t.nav.signOut} onClick={() => signOut()} />
+      </div>
+    </OnPaper>
+  );
+}
 
-      {/* Sidebar */}
-      <aside
-        className={`w-64 bg-card border-r border-card-border p-6 flex flex-col gap-8 fixed inset-y-0 left-0 z-50 transform transition-transform duration-300 md:relative md:translate-x-0 ${
-          isSidebarOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        {/* Logo */}
-        <div className="flex items-center justify-between px-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center shrink-0">
-              <Ticket className="text-white" size={20} />
-            </div>
-            <span className="text-xl font-bold tracking-tight text-text">
-              SinoTicket
-            </span>
+const tabs = [work[0], work[1], work[2], hall[0]];
+const others = [hall[1], hall[2], work[3], settings];
+
+/** On a phone: the same floating bar as in the app, under the thumb. */
+function TabBar() {
+  const { t } = useTranslation();
+  const { signOut } = useClerk();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  const elsewhere = others.some((place) => pathname.startsWith(place.to)) || open;
+  const look = (on: boolean) => cn("press flex flex-1 flex-col items-center gap-0.5 rounded-full py-2 text-[11.5px] font-semibold", on ? "bg-hollow text-accent" : "text-text");
+  return (
+    <>
+      <nav aria-label={t.nav.main} className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-20 flex rounded-full border border-line bg-panel p-1 shadow-[0_8px_28px_rgba(17,16,20,0.18)] md:hidden">
+        {tabs.map(({ to, icon: Icon, name }) => (
+          <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => look(isActive && !open)}>
+            <Icon size={21} strokeWidth={2.2} aria-hidden />
+            {t.nav[name]}
+          </NavLink>
+        ))}
+        <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} className={look(elsewhere)}>
+          <Ellipsis size={21} strokeWidth={2.4} aria-hidden />
+          {t.nav.more}
+        </button>
+      </nav>
+      {open && (
+        <Shell label={t.nav.more} onClose={() => setOpen(false)} className="box mx-0 mt-auto mb-0 w-full max-w-none rounded-t-[26px] p-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+          <div className="overflow-hidden rounded-panel bg-panel">
+            {others.map(({ to, icon: Icon, name }, i) => (
+              <NavLink key={to} to={to} onClick={() => setOpen(false)} className={({ isActive }) => cn("flex h-14 items-center gap-3.5 px-5 text-lg font-semibold", i > 0 && "border-t border-line", isActive && "text-accent")}>
+                <Icon size={21} strokeWidth={2.2} aria-hidden />
+                {t.nav[name]}
+              </NavLink>
+            ))}
           </div>
-        </div>
-
-        <nav className="flex flex-col gap-2 flex-1 overflow-y-auto">
-          <SidebarItem
-            to="/"
-            icon={LayoutDashboard}
-            label={t("admin.nav.dashboard")}
-          />
-          <SidebarItem
-            to="/events"
-            icon={Calendar}
-            label={t("admin.nav.events")}
-          />
-          <SidebarItem
-            to="/venues"
-            icon={MapPin}
-            label={t("admin.nav.venues")}
-          />
-
-          <div className="ml-4 pl-4 border-l-2 border-card-border flex flex-col gap-1 py-1">
-            <SidebarItem
-              to="/sections"
-              icon={Layers}
-              label={t("admin.nav.sections")}
-            />
-            <SidebarItem
-              to="/seats"
-              icon={Armchair}
-              label={t("admin.nav.seats")}
-            />
-          </div>
-
-          <SidebarItem
-            to="/tickets"
-            icon={Ticket}
-            label={t("admin.nav.tickets")}
-          />
-          <SidebarItem to="/users" icon={Users} label={t("admin.nav.users")} />
-
-          <div className="mt-8 mb-2 px-4">
-            <span className="text-xs font-bold text-subtext uppercase tracking-widest">
-              {t("admin.nav.system")}
-            </span>
-          </div>
-          <SidebarItem
-            to="/settings"
-            icon={Settings}
-            label={t("admin.nav.settings")}
-          />
-        </nav>
-
-        <div className="pt-6 border-t border-card-border">
-          <button
-            onClick={() => signOut()}
-            className="flex items-center gap-3 px-4 py-3 rounded-xl text-error hover:bg-error/10 transition-colors w-full text-left"
-          >
-            <LogOut size={20} />
-            <span className="font-semibold">{t("admin.signOut")}</span>
+          <button type="button" onClick={() => signOut()} className="mt-2.5 flex h-14 w-full items-center gap-3.5 rounded-panel bg-panel px-5 text-lg font-semibold text-bad">
+            <LogOut size={21} strokeWidth={2.2} aria-hidden />
+            {t.nav.signOut}
           </button>
-        </div>
-      </aside>
+        </Shell>
+      )}
+    </>
+  );
+}
 
-      <main className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-card border-b border-card-border px-4 md:px-8 flex items-center justify-between sticky top-0 z-10 box-border">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setIsSidebarOpen(true)}
-              className="p-2 -ml-2 text-subtext hover:bg-card-border/50 rounded-xl md:hidden"
-            >
-              <Menu size={24} />
-            </button>
-            <h1 className="text-lg font-bold text-text truncate hidden sm:block">
-              {t("admin.portalTitle")}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {/* Theme Toggle */}
-            <button
-              onClick={toggle}
-              className="p-2 rounded-xl bg-card-border/50 hover:bg-card-border text-subtext hover:text-text transition-all"
-              title={
-                theme === "dark"
-                  ? t("admin.theme.lightMode")
-                  : t("admin.theme.darkMode")
-              }
-            >
-              {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
-
-            <button className="p-2 text-subtext hover:text-text transition-colors relative">
-              <Bell size={20} />
-              <span className="absolute top-2 right-2 w-2 h-2 bg-error rounded-full border-2 border-card"></span>
-            </button>
-
-            <div className="flex items-center gap-2 pl-2 border-l border-card-border">
-              <span className="text-sm font-semibold text-text">
-                {user?.firstName || t("admin.defaultUser")}
-              </span>
-              <img
-                src={user?.imageUrl}
-                alt="Profile"
-                className="h-8 w-8 rounded-full bg-card-border border border-card-border"
-              />
-            </div>
-          </div>
-        </header>
-
-        <div className="p-4 md:p-8 overflow-x-hidden">
+export default function AdminLayout() {
+  const { t } = useTranslation();
+  const offline = useOffline();
+  const { pathname } = useLocation();
+  return (
+    <div className="min-h-dvh pb-28 md:pb-0 md:pl-24 min-[1200px]:pl-[232px]">
+      <a href="#page" className="sr-only z-50 rounded-control bg-solid px-4 py-3 font-semibold text-on-solid focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
+        {t.common.skip}
+      </a>
+      <Side />
+      <main id="page" tabIndex={-1} className="outline-none">
+        {offline && <OfflineNote />}
+        {/* A page that breaks leaves the menu standing; going elsewhere starts afresh. */}
+        <ErrorBoundary key={pathname.split("/")[1]}>
           <Outlet />
-        </div>
+        </ErrorBoundary>
       </main>
+      <TabBar />
+      <Toaster />
     </div>
   );
 }
+
+/** The usual width and margins. Pages that begin with a poster do without. */
+export const Page = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn("mx-auto w-full max-w-[1240px] px-5 pt-7 pb-10 sm:px-8 sm:pt-10", className)}>{children}</div>;

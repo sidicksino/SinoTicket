@@ -16,11 +16,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" alt="Home screen" width="200" />
-  &nbsp;
-  <img src="docs/screenshots/seat-selection.jpg" alt="Live seat map" width="200" />
-  &nbsp;
-  <img src="docs/screenshots/ticket-qr.jpg" alt="Ticket wallet with QR code" width="200" />
+  <img src="docs/screenshots/overview.webp" alt="Welcome page, home, event, live seat map and ticket wallet" width="100%" />
 </p>
 
 ---
@@ -39,17 +35,19 @@ The app is available in **English and French** and supports **light and dark mod
 ## Features
 
 ### For attendees
-- **Discover events:** search by name and filter by category (Music, Sports, Cultural, Business, Fashion).
-- **Event pages:** artwork, date and time, venue, line-up, and ticket prices in XAF.
-- **Live seat map:** seats turn red on every phone the moment someone else holds or buys them.
+- **Discover events:** posters to swipe through, a filter by category (Music, Sports, Cultural, Business, Fashion), and a search by artist, team or venue.
+- **Event pages:** poster, date and time, venue with a link to the map, line-up, and ticket prices in XAF.
+- **Live seat map:** when someone else buys a seat, a person sits down in it on every phone. A seat on hold has a ticket lying on it.
 - **Fair seat holds:** a chosen seat is held for 15 minutes during checkout, then released automatically if unpaid. Two people can never buy the same seat.
 - **Checkout:** Mobile Money or card. Payment is simulated for now, so no real money moves.
-- **Digital wallet:** each ticket has a unique QR code and can be downloaded as an image.
-- **Notifications:** an in-app inbox plus push notifications when a booking is confirmed.
+- **Wallet:** the ticket comes out of a printer when you buy it, and turns over to its QR code at the door. The code opens by itself from three hours before the start, and can be saved as a picture.
+- **Works without a network:** saved events and tickets open offline, because reception at the door is often bad.
+- **History:** every event you went to stays as a torn ticket.
+- **Notifications:** an inbox in the app, and a push notification that opens the new ticket.
 - **Accounts:** email or Google sign-in, profile photo, phone number, language, and theme.
 
 ### For organizers (admins)
-- **Ticket scanner:** scan a QR code at the door to validate the ticket and mark it as used, so it can't be used twice.
+- **Ticket scanner:** scan a QR code at the door. The whole screen says whether to let the person in, and the ticket can't be used twice.
 - **Admin dashboard (web):**
   - Revenue, tickets sold, users and events at a glance, with a six-month sales chart.
   - Manage venues, sections (nested), and seats (generate thousands at once).
@@ -58,19 +56,30 @@ The app is available in **English and French** and supports **light and dark mod
 
 ## Screenshots
 
-| Home | Event | Tickets |
+| Welcome | Home | Event |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/home.jpg" width="220" /> | <img src="docs/screenshots/event-detail.jpg" width="220" /> | <img src="docs/screenshots/ticket-categories.jpg" width="220" /> |
-| **Seat map** | **Checkout** | **Wallet & QR code** |
-| <img src="docs/screenshots/seat-selection.jpg" width="220" /> | <img src="docs/screenshots/checkout.jpg" width="220" /> | <img src="docs/screenshots/ticket-qr.jpg" width="220" /> |
-| **Notifications** | **Dark mode** | |
-| <img src="docs/screenshots/notifications.jpg" width="220" /> | <img src="docs/screenshots/home-dark.jpg" width="220" /> | |
+| <img src="docs/screenshots/welcome.webp" alt="Welcome page" width="220" /> | <img src="docs/screenshots/home.webp" alt="Home with a deck of posters" width="220" /> | <img src="docs/screenshots/event.webp" alt="Event page" width="220" /> |
+| **Seat map** | **Checkout** | **Ticket printed** |
+| <img src="docs/screenshots/seats.webp" alt="Live seat map in front of a 3D stage" width="220" /> | <img src="docs/screenshots/checkout.webp" alt="Checkout with a countdown" width="220" /> | <img src="docs/screenshots/printed.webp" alt="The ticket comes out of a printer" width="220" /> |
+| **Wallet** | **QR code** | **History** |
+| <img src="docs/screenshots/wallet.webp" alt="Ticket in the wallet" width="220" /> | <img src="docs/screenshots/code.webp" alt="Back of the ticket with its QR code" width="220" /> | <img src="docs/screenshots/history.webp" alt="Torn tickets of past events" width="220" /> |
+| **Scanner** | **Profile** | **Dark mode** |
+| <img src="docs/screenshots/scanner.webp" alt="Scanner saying welcome" width="220" /> | <img src="docs/screenshots/profile.webp" alt="Profile as a pass on a lanyard" width="220" /> | <img src="docs/screenshots/home-dark.webp" alt="Home in dark mode" width="220" /> |
+
+The pictures show sample data.
+
+## Design
+
+**The ticket is a real thing.** Every event is printed in one black ink on coloured paper, and every kind of event has its own paper. Titles are set like a wood-type poster: each line fills the width. The tickets, the stage, the seats and the printer are 3D models, rendered in Blender by the scripts in [`design/`](design).
+
+The rules, and how to extend them, are in **[docs/DESIGN.md](docs/DESIGN.md)**.
 
 ## Tech stack
 
 | Part | Technology |
 |---|---|
-| Mobile app | [Expo](https://expo.dev) (React Native), Expo Router, TypeScript, NativeWind, Reanimated |
+| Mobile app | [Expo](https://expo.dev) (React Native), Expo Router, TypeScript, Reanimated, Skia |
+| 3D pictures | [Blender](https://www.blender.org), scripted in Python |
 | Backend | [Convex](https://convex.dev): database, server functions, scheduled jobs, file storage |
 | Authentication | [Clerk](https://clerk.com): email and Google sign-in, with roles for admins |
 | Admin dashboard | React + Vite, Tailwind CSS, Recharts |
@@ -165,6 +174,8 @@ After that, day to day, you only need:
 npx expo start --dev-client
 ```
 
+The app always looks for this server on port 8081. If another project is using that port, stop it first, or the app will open the other project's code.
+
 ### 5. Admin dashboard (optional)
 
 Create `admin-dashboard/.env`:
@@ -190,20 +201,26 @@ In the Clerk dashboard, open the user and set their **public metadata** to `{ "r
 
 ```
 SinoTicket/
-├── app/                 # Mobile screens (Expo Router)
-│   ├── (auth)/          #   onboarding, sign in / sign up
+├── app/                 # Pages (Expo Router)
+│   ├── (auth)/          #   onboarding, welcome, sign in / sign up
 │   └── (root)/          #   tabs, event, seat selection, checkout, scanner…
-├── components/          # Shared UI (header, ticket card, booking widgets…)
-├── hooks/               # Push notifications, Google sign-in…
-├── lib/                 # Convex client helpers, Clerk token cache
-├── i18n/                # English / French translations
+├── components/
+│   ├── ui/              #   building blocks: text, posters, buttons, fields, 3D pictures
+│   └── …                #   event, seats, ticket, home, auth, profile
+├── theme/               # Colours, type, the shape of a ticket
+├── context/             # Theme, online or offline
+├── hooks/               # Push notifications, Google sign-in, tilt…
+├── lib/                 # Convex client helpers, session, dates and prices…
+├── i18n/, languages/    # English / French texts
+├── assets/              # Rendered 3D pictures, stand-in photographs, fonts, icons
+├── design/              # The scripts that make those assets
 ├── convex/              # Backend: schema + server functions
 │   ├── schema.ts        #   tables and indexes
 │   ├── reservations.ts  #   15-minute seat holds
 │   ├── tickets.ts       #   checkout, wallet, QR verification
 │   └── …                #   events, venues, sections, seats, users, dashboard
 ├── admin-dashboard/     # Web admin panel (React + Vite)
-└── docs/screenshots/    # Images used in this README
+└── docs/                # Design notes, and the pictures in this README
 ```
 
 ## Deployment
@@ -224,6 +241,7 @@ Everything runs on the free plans of Convex, Clerk and Vercel at the app's curre
 ## Documentation
 
 - **[ARCHITECTURE.md](ARCHITECTURE.md):** architecture, data model, backend functions, and conventions
+- **[docs/DESIGN.md](docs/DESIGN.md):** what the app looks like, why, and how to extend it
 - **[MIGRATION.md](MIGRATION.md):** why and how the backend moved from Express/MongoDB on Render to Convex
 - **[admin-dashboard/PROJECT_GUIDE.md](admin-dashboard/PROJECT_GUIDE.md):** admin dashboard guide
 

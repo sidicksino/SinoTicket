@@ -18,6 +18,7 @@ import {
   stamp,
   upsertUser,
 } from "./lib";
+import { claimToken } from "./push";
 
 /** Current user's profile ({ user: null } while signed out or not yet synced). */
 export const me = query({
@@ -92,11 +93,12 @@ export const update = mutation({
       }
       patch.preferences = { ...(user.preferences ?? {}), ...args.preferences };
     }
-    if (args.push_token && !user.push_tokens.includes(args.push_token)) {
-      patch.push_tokens = [...user.push_tokens, args.push_token];
+    if (args.push_token) {
+      await claimToken(ctx, user._id, args.push_token);
+      patch.push_tokens = []; // the old list, see schema.ts
     }
 
-    if (Object.keys(patch).length === 0 && !args.push_token) fail("No fields to update");
+    if (Object.keys(patch).length === 0) fail("No fields to update");
     await ctx.db.patch(user._id, patch);
     return { user: stamp((await ctx.db.get(user._id))!) };
   },

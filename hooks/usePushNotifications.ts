@@ -1,9 +1,12 @@
-import { api } from "@/lib/convex";
+import { inTime } from "@/lib/clerkError";
+import { api, convex } from "@/lib/convex";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useConvexAuth, useMutation } from "convex/react";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import { useEffect, useRef } from "react";
+import { router } from "expo-router";
+import { useEffect } from "react";
 import { Platform } from "react-native";
 
 Notifications.setNotificationHandler({
@@ -15,102 +18,84 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export const usePushNotifications = () => {
+/** The address of this phone for push messages, or null when it has none: a simulator, or no permission. */
+async function pushToken() {
+  if (Platform.OS === "android") {
+    await Notifications.setNotificationChannelAsync("default", {
+      name: "default",
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 250, 250, 250],
+    });
+  }
+  if (!Device.isDevice) return null;
+
+  let { status } = await Notifications.getPermissionsAsync();
+  if (status !== "granted") ({ status } = await Notifications.requestPermissionsAsync());
+  if (status !== "granted") return null;
+
+  // https://docs.expo.dev/push-notifications/push-notifications-setup/#get-your-expo-project-id
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId;
+  if (!projectId) {
+    console.warn("Push notifications: 'extra.eas.projectId' is missing in app.json.");
+    return null;
+  }
+  return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+}
+
+/** The token this phone registered last. Signing out needs it at once, and asking Expo for it again takes a good network. */
+const SAVED = "sinoticket_push_token";
+/** Someone is signing out: a registration that is still under way must not come in after that. */
+let leaving = false;
+
+/** Tells the server where to reach this phone, once someone is signed in. */
+export function usePushNotifications() {
   const updateUser = useMutation(api.users.update);
   const { isAuthenticated } = useConvexAuth();
-  const notificationListener = useRef<Notifications.Subscription | null>(null);
-  const responseListener = useRef<Notifications.Subscription | null>(null);
-
-  const registerForPushNotificationsAsync = async () => {
-    let token;
-
-    if (Platform.OS === "android") {
-      await Notifications.setNotificationChannelAsync("default", {
-        name: "default",
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: "#FF231F7C",
-      });
-    }
-
-    if (Device.isDevice) {
-      const { status: existingStatus } = await Notifications.getPermissionsAsync();
-      let finalStatus = existingStatus;
-
-      if (existingStatus !== "granted") {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-      }
-
-      if (finalStatus !== "granted") {
-        // We don't alert here to avoid annoying users, 
-        // but in a production app we might explain why we need it.
-        return null;
-      }
-
-      // Learn more about projectId: https://docs.expo.dev/push-notifications/push-notifications-setup/#get-your-expo-project-id
-      const projectId = Constants.expoConfig?.extra?.eas?.projectId || Constants.expoConfig?.extra?.projectId;
-
-      if (!projectId || projectId === "YOUR_PROJECT_ID_HERE") {
-        console.warn("Push Notifications: Missing 'projectId' in app.json. Fetching token skipped.");
-        return null;
-      }
-
-      try {
-        token = (await Notifications.getExpoPushTokenAsync({
-          projectId,
-        })).data;
-      } catch (e) {
-        console.warn("Failed to get push token:", e);
-      }
-    } else {
-      // Physical device required for push notifications
-    }
-
-    return token;
-  };
-
   useEffect(() => {
     if (!isAuthenticated) return;
-
-    const syncToken = async () => {
-      const token = await registerForPushNotificationsAsync();
-      if (token) {
-        try {
-          // Send the token to the backend to register it for this user
-          await updateUser({ push_token: token });
-          console.log("Push token registered successfully:", token);
-        } catch (error) {
-          console.error("Error syncing push token to backend:", error);
-        }
-      }
+    leaving = false;
+    const register = async () => {
+      const push_token = await pushToken();
+      if (!push_token) return;
+      await AsyncStorage.setItem(SAVED, push_token);
+      if (!leaving) await updateUser({ push_token });
     };
-
-    syncToken();
-
-    notificationListener.current = Notifications.addNotificationReceivedListener(
-      (notification) => {
-        // Handle foreground notification (e.g., show a custom toast or alert)
-        // Log only the data payload to avoid deprecated property access warnings
-        console.log("Notification received in foreground:", notification.request.content.data);
-      }
-    );
-
-    responseListener.current = Notifications.addNotificationResponseReceivedListener(
-      (response) => {
-        // Handle user interaction with notification (e.g., navigate to a screen)
-        const data = response.notification.request.content.data;
-        console.log("Notification interaction data:", data);
-      }
-    );
-
-    return () => {
-      if (notificationListener.current) {
-        notificationListener.current.remove();
-      }
-      if (responseListener.current) {
-        responseListener.current.remove();
-      }
-    };
+    register().catch((error) => console.warn("Push notifications:", error));
   }, [isAuthenticated, updateUser]);
-};
+}
+
+/** Just before signing out: this phone stops getting the messages of whoever leaves. If it doesn't work, they can leave all the same. */
+export async function forgetPhone() {
+  leaving = true;
+  const tell = async () => {
+    const token = await AsyncStorage.getItem(SAVED);
+    if (token) await convex.mutation(api.push.unregister, { token });
+  };
+  await inTime(tell(), 3000).catch((error) => console.warn("Push notifications:", error));
+}
+
+/** The page of the ticket a tapped message is about. */
+function ticketOf(response: Notifications.NotificationResponse | null) {
+  const data = response?.notification.request.content.data;
+  if (data?.screen !== "ticket") return null;
+  return { pathname: "/ticket", params: { ticket: String(data.ticketId ?? "") } } as const;
+}
+
+/** Where to start when the app was opened by tapping "Your ticket is ready". */
+export const tappedTicket = () =>
+  Platform.OS === "web" ? null : ticketOf(Notifications.getLastNotificationResponse());
+
+/** Tapping it while the app is open, or asleep in the background, opens that ticket too. */
+export function useNotificationTaps() {
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    // The one that started the app has done its work in app/index.tsx.
+    Notifications.clearLastNotificationResponse();
+    const taps = Notifications.addNotificationResponseReceivedListener((response) => {
+      Notifications.clearLastNotificationResponse();
+      const ticket = ticketOf(response);
+      if (ticket) router.dismissTo(ticket);
+    });
+    return () => taps.remove();
+  }, []);
+}

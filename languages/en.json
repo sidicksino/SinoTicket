@@ -1,4 +1,7 @@
 {
-  "NSPhotoLibraryUsageDescription": "Allow SinoTicket to access your photos.",
-  "NSPhotoLibraryAddUsageDescription": "Allow SinoTicket to save photos to your library."
+  "ios": {
+    "NSCameraUsageDescription": "SinoTicket uses the camera to read the code on tickets at the door.",
+    "NSPhotoLibraryUsageDescription": "SinoTicket opens your photos so that you can choose a picture for your profile.",
+    "NSPhotoLibraryAddUsageDescription": "SinoTicket saves a picture of your ticket in your photos."
+  }
 }

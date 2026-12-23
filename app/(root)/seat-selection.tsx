@@ -1,316 +1,289 @@
-import { SummaryBar } from "@/components/Booking/SummaryBar";
-import { useTheme } from "@/context/ThemeContext";
+import LoadingScreen from "@/components/LoadingScreen";
+import { ACROSS, Row, packSeats, rowHeight, type SeatSpot, type SeatState } from "@/components/seats/Row";
+import { Stage, stageHeight } from "@/components/seats/Stage";
+import { Holes } from "@/components/ui/Holes";
+import type { IconName } from "@/components/ui/Icon";
+import { Picture } from "@/components/ui/Picture";
+import { Press } from "@/components/ui/Press";
+import { Screen, TopBar } from "@/components/ui/Screen";
+import { Failed, Note, Nothing } from "@/components/ui/States";
+import { TicketButton } from "@/components/ui/TicketButton";
+import { Txt } from "@/components/ui/Txt";
+import { useEvent } from "@/hooks/useEvent";
+import { useOnline } from "@/context/OnlineContext";
 import { api, useApiMutation, useLiveQuery } from "@/lib/convex";
-import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import { seatList, shortMoney } from "@/lib/format";
+import { tick, wrong } from "@/lib/haptics";
+import { GUTTER, INK, house, paperOf, papers, type Paper } from "@/theme/tokens";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  ScrollView,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { FlatList, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const MOST = 10;
+/** Seats shown at a time. A stand in a stadium has thousands. */
+const BLOCK = 400;
+/** Letters that fit beside the price. A longer list of seats is given as their number. */
+const LONG = 18;
+
+type Notice = { icon: IconName; text: string };
 
 export default function SeatSelection() {
-  const params = useLocalSearchParams<{
-    event_id: string;
-    section_id: string;
-    event_title: string;
-    quantity: string;
-    price: string;
-    category_name: string;
-  }>();
+  const { event_id, category_id } = useLocalSearchParams<{ event_id: string; category_id: string }>();
+  const { event, loading } = useEvent(event_id);
+  const kind = event?.ticket_categories.find((k) => k.category_id === category_id);
 
-  const router = useRouter();
-  const { colors } = useTheme();
-  const reserveSeat = useApiMutation(api.reservations.reserve);
-  const { t } = useTranslation();
-
-  const SEAT_COLORS = {
-    available: colors.seatAvailable,
-    selected: colors.seatSelected,
-    reserved: colors.seatReserved,
-    booked: colors.seatBooked,
-  };
-
-  const [selectedSeats, setSelectedSeats] = useState<any[]>([]);
-  const [reserving, setReserving] = useState(false);
-
-  // Live: seat colours change as other people reserve or buy.
-  const { data, loading, refetch } = useLiveQuery(api.seats.list, {
-    section_id: params.section_id,
-    event_id: params.event_id,
-    limit: 200,
-  });
-
-  const { data: reservationsData } = useLiveQuery(
-    api.reservations.mine,
-    {},
-    { authenticated: true },
-  );
-
-  const seats: any[] = Array.isArray(data?.seats) ? data.seats : [];
-
-  // Pre-populate selections if user already has active reservations for this event
-  useEffect(() => {
-    if (Array.isArray(reservationsData?.reservations)) {
-      const myReservations = reservationsData.reservations
-        .filter((r: any) => {
-          const resEventId =
-            typeof r.event_id === "object" ? r.event_id?._id : r.event_id;
-          return resEventId === params.event_id;
-        })
-        .map((r: any) => r.seat_id);
-
-      if (myReservations.length > 0) {
-        // Legitimate external-sync effect: reservationsData arrives asynchronously
-        // from the network via useFetch, and selectedSeats is subsequently mutated
-        // independently by user taps, so it can't be derived at render time.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSelectedSeats(myReservations);
-      }
-    }
-  }, [reservationsData, params.event_id]);
-
-  const handleSeatPress = (seat: any) => {
-    const isSelected = selectedSeats.find((s) => s._id === seat._id);
-
-    if (isSelected) {
-      setSelectedSeats((prev) => prev.filter((s) => s._id !== seat._id));
-    } else {
-      if (selectedSeats.length < 10) {
-        setSelectedSeats((prev) => [...prev, seat]);
-      } else {
-        Alert.alert(
-          t("seatSelection.limitReached"),
-          t("seatSelection.maxSeatsMessage"),
-        );
-      }
-    }
-  };
-
-  const handleContinue = async () => {
-    if (selectedSeats.length === 0) {
-      Alert.alert(
-        t("seatSelection.incompleteSelection"),
-        t("seatSelection.selectAtLeastOne"),
-      );
-      return;
-    }
-
-    setReserving(true);
-    try {
-      const reservations = await Promise.all(
-        selectedSeats.map((seat) =>
-          reserveSeat({
-            event_id: params.event_id as any,
-            seat_id: seat._id,
-          }),
-        ),
-      );
-
-      const reservationIds = reservations.map((r) => r.reservation._id);
-      const actualQuantity = selectedSeats.length;
-
-      router.push({
-        pathname: "/checkout",
-        params: {
-          reservation_ids: JSON.stringify(reservationIds),
-          seat_numbers: selectedSeats.map((s) => s.number).join(", "),
-          event_title: params.event_title,
-          total_price: (parseInt(params.price) * actualQuantity).toString(),
-          category_name: params.category_name,
-          quantity: actualQuantity.toString(),
-        },
-      } as any);
-    } catch (err: any) {
-      Alert.alert(
-        t("seatSelection.reservationFailed"),
-        err.message || t("seatSelection.reserveFailedMessage"),
-      );
-      refetch();
-    } finally {
-      setReserving(false);
-    }
-  };
-
-  const renderSeat = ({ item }: { item: any }) => {
-    const isSelected = selectedSeats.find((s) => s._id === item._id);
-    const isOccupied = item.status !== "available";
-
-    let color = SEAT_COLORS.available;
-    if (isOccupied)
-      color = (SEAT_COLORS as any)[item.status] || SEAT_COLORS.booked;
-    if (isSelected) color = SEAT_COLORS.selected;
-
+  if (!event || !kind?.section_id) {
+    if (!event && loading) return <LoadingScreen />;
     return (
-      <TouchableOpacity
-        onPress={() => handleSeatPress(item)}
-        disabled={isOccupied && !isSelected}
-        style={{
-          width: 44,
-          height: 44,
-          margin: 6,
-          borderRadius: 12,
-          backgroundColor: color,
-          alignItems: "center",
-          justifyContent: "center",
-          borderWidth: isSelected ? 2 : 1,
-          borderColor: isSelected ? colors.primary : colors.border,
-          opacity: isOccupied && !isSelected ? 0.6 : 1,
-        }}
-      >
-        <Text
-          style={{
-            color:
-              isSelected ||
-              item.status === "booked" ||
-              item.status === "reserved"
-                ? colors.white
-                : colors.text,
-            fontSize: 12,
-            fontWeight: "700",
-          }}
-        >
-          {item.number}
-        </Text>
-      </TouchableOpacity>
+      <Screen house>
+        <TopBar />
+        <Failed />
+      </Screen>
     );
-  };
-
-  const currentTotal = parseInt(params.price) * selectedSeats.length;
-
+  }
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          paddingHorizontal: 20,
-          paddingVertical: 16,
-        }}
-      >
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={{ marginRight: 16 }}
-        >
-          <Ionicons name="close" size={24} color={colors.text} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text
-            style={{
-              color: colors.text,
-              fontFamily: "Syne_700Bold",
-              fontSize: 18,
-            }}
-            numberOfLines={1}
-          >
-            {params.event_title}
-          </Text>
-          <Text style={{ color: colors.subtext, fontSize: 13 }}>
-            {params.category_name} {t("seatSelection.sectionSuffix")}
-          </Text>
-        </View>
-      </View>
-
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "center",
-            gap: 15,
-            marginVertical: 20,
-          }}
-        >
-          {[
-            {
-              label: t("seatSelection.available"),
-              color: SEAT_COLORS.available,
-            },
-            { label: t("seatSelection.selected"), color: SEAT_COLORS.selected },
-            { label: t("seatSelection.occupied"), color: SEAT_COLORS.booked },
-          ].map((l) => (
-            <View
-              key={l.label}
-              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-            >
-              <View
-                style={{
-                  width: 12,
-                  height: 12,
-                  borderRadius: 3,
-                  backgroundColor: l.color,
-                }}
-              />
-              <Text
-                style={{
-                  color: colors.subtext,
-                  fontSize: 11,
-                  fontWeight: "600",
-                }}
-              >
-                {l.label}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        <View
-          style={{
-            marginHorizontal: 40,
-            height: 40,
-            backgroundColor: colors.border,
-            borderBottomLeftRadius: 50,
-            borderBottomRightRadius: 50,
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 40,
-          }}
-        >
-          <Text
-            style={{
-              color: colors.subtext,
-              fontSize: 10,
-              fontWeight: "800",
-              letterSpacing: 5,
-            }}
-          >
-            {t("seatSelection.stage")}
-          </Text>
-        </View>
-
-        {loading ? (
-          <ActivityIndicator
-            size="large"
-            color={colors.primary}
-            style={{ marginTop: 40 }}
-          />
-        ) : (
-          <View style={{ paddingHorizontal: 10, alignItems: "center" }}>
-            <FlatList
-              data={seats}
-              keyExtractor={(s) => s._id}
-              renderItem={renderSeat}
-              numColumns={6}
-              scrollEnabled={false}
-              contentContainerStyle={{ paddingBottom: 200 }}
-            />
-          </View>
-        )}
-      </ScrollView>
-
-      <SummaryBar
-        title={`${currentTotal} XAF`}
-        subtitle={`${selectedSeats.length}/10 ${t("seatSelection.seatsMaximum")}`}
-        buttonLabel={t("common.continue")}
-        onPress={handleContinue}
-        loading={reserving}
-      />
-    </SafeAreaView>
+    <Screen house>
+      <TopBar title={kind.name} />
+      <Room eventId={event._id} title={event.title} paper={paperOf(event.category)} kindId={kind.category_id} sectionId={kind.section_id} price={kind.price} />
+    </Screen>
   );
 }
+
+type RoomProps = { eventId: string; title: string; paper: Paper; kindId: string; sectionId: string; price: number };
+
+function Room({ eventId, title, paper, kindId, sectionId, price }: RoomProps) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const online = useOnline();
+  const reserve = useApiMutation(api.reservations.reserve);
+  const cancel = useApiMutation(api.reservations.cancel);
+
+  const [block, setBlock] = useState(1);
+  // Live: seats change under your eyes as other people hold or buy them.
+  const { data, loading, error } = useLiveQuery(api.seats.list, { section_id: sectionId, event_id: eventId, page: block, limit: BLOCK });
+  const { data: cart } = useLiveQuery(api.reservations.mine, {}, { authenticated: true });
+
+  /** Seats tapped here, by id with their number, so they survive a change of block. */
+  const [picked, setPicked] = useState<Record<string, number>>({});
+  /** Holds being given back: free again before the server says so. */
+  const [released, setReleased] = useState<string[]>([]);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const seats = data?.seats ?? [];
+  const status = new Map(seats.map((s) => [s._id as string, s.status]));
+  const holds = new Map(
+    (cart?.reservations ?? [])
+      .filter((r) => r.event_id?._id === eventId && r.seat_id?.section_id === sectionId && !released.includes(r.seat_id._id))
+      .map((r) => [r.seat_id!._id as string, r]),
+  );
+
+  // A seat you had tapped may be gone the next moment. You are told, and it leaves your choice.
+  const taken = Object.keys(picked).filter((id) => !holds.has(id) && !busy && status.has(id) && status.get(id) !== "available");
+  const mine = new Map<string, number>([...holds].map(([id, r]) => [id, r.seat_id!.number]));
+  for (const [id, number] of Object.entries(picked)) if (!taken.includes(id)) mine.set(id, number);
+  const list = [...mine].sort((a, b) => a[1] - b[1]);
+  const numbers = seatList(list.map(([, n]) => n));
+  const chosen = !list.length ? t("seats.hint") : numbers.length > LONG ? t("seats.count", { count: list.length }) : t("seats.chosen", { count: list.length, numbers });
+
+  // Held seats come from the server. What was only tapped is forgotten once you come back from paying.
+  useFocusEffect(useCallback(() => setPicked((p) => (Object.keys(p).length ? {} : p)), []));
+
+  const lostKey = taken.join();
+  useEffect(() => {
+    if (lostKey) wrong();
+  }, [lostKey]);
+  const shown: Notice | null = taken.length
+    ? { icon: "alert", text: t("seats.gone", { count: taken.length, numbers: seatList(taken.map((id) => picked[id])) }) }
+    : notice ?? (online || error ? null : { icon: "offline", text: t("seats.offline") });
+
+  const toggle = (id: string) => {
+    if (busy) return;
+    setNotice(null);
+    const rest = Object.fromEntries(Object.entries(picked).filter(([p]) => p !== id && !taken.includes(p)));
+    const hold = holds.get(id);
+    if (mine.has(id)) {
+      tick();
+      setPicked(rest);
+      if (hold) {
+        const back = () => setReleased((ids) => ids.filter((i) => i !== id));
+        setReleased((ids) => [...ids, id]);
+        cancel({ reservation_ids: [hold._id] }).then(back, back);
+      }
+      return;
+    }
+    const number = seats.find((s) => s._id === id)?.number;
+    if (number === undefined) return;
+    if (list.length >= MOST) {
+      wrong();
+      setPicked(rest);
+      setNotice({ icon: "info", text: t("seats.limitText") });
+      return;
+    }
+    tick();
+    setPicked({ ...rest, [id]: number });
+  };
+  // The rows get one function that never changes, so a tap redraws a single row.
+  const latest = useRef(toggle);
+  useEffect(() => {
+    latest.current = toggle;
+  });
+  const press = useCallback((id: string) => latest.current(id), []);
+
+  const hold = async () => {
+    setBusy(true);
+    setNotice(null);
+    const results = await Promise.allSettled(list.map(([id]) => reserve({ event_id: eventId as any, seat_id: id as any })));
+    setBusy(false);
+    const gone = list.filter((_, i) => {
+      const r = results[i];
+      return r.status === "rejected" && /not available/i.test(String(r.reason?.message));
+    });
+    if (gone.length) {
+      wrong();
+      setPicked((p) => Object.fromEntries(Object.entries(p).filter(([id]) => !gone.some(([g]) => g === id))));
+      setNotice({ icon: "alert", text: t("seats.gone", { count: gone.length, numbers: seatList(gone.map(([, n]) => n)) }) });
+      return;
+    }
+    const kept = results.flatMap((r) => (r.status === "fulfilled" ? [r.value.reservation] : []));
+    if (kept.length < list.length) {
+      wrong();
+      setNotice({ icon: "alert", text: t("seats.failedText", { count: list.length }) });
+      return;
+    }
+    router.push({
+      pathname: "/checkout",
+      params: {
+        event_id: eventId,
+        category_id: kindId,
+        reservation_ids: JSON.stringify(kept.map((r) => r._id)),
+        seat_numbers: numbers,
+        expires_at: kept.map((r) => r.expires_at).sort()[0],
+      },
+    });
+  };
+
+  const stateOf = (id: string, status: string): SeatState => {
+    if (mine.has(id)) return "mine";
+    if (status === "available" || released.includes(id)) return "free";
+    return status === "booked" ? "taken" : "held";
+  };
+  const rows: string[] = [];
+  for (let i = 0; i < seats.length; i += ACROSS) {
+    rows.push(packSeats(seats.slice(i, i + ACROSS).map((s): SeatSpot => ({ id: s._id, number: s.number, state: stateOf(s._id, s.status) }))));
+  }
+
+  const total = data?.total ?? 0;
+  const blocks = Math.ceil(total / BLOCK);
+  const above = stageHeight(width) + 26 + (blocks > 1 ? 56 : 0);
+  const offsets = [above];
+  for (let i = 0; i < rows.length; i++) offsets.push(offsets[i] + rowHeight(i, width));
+
+  return (
+    <>
+      <FlatList
+        style={{ flex: 1 }}
+        data={rows}
+        extraData={rows}
+        keyExtractor={(_, i) => `${block}-${i}`}
+        renderItem={({ item, index }) => <Row row={index} width={width} paper={paper} seats={item} onPress={press} />}
+        getItemLayout={(_, i) => ({ length: rowHeight(i, width), offset: offsets[i], index: i })}
+        initialNumToRender={12}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 26, flexGrow: 1 }}
+        ListHeaderComponent={
+          <View style={{ height: above }}>
+            <Stage title={title} paper={paper} width={width} />
+            {blocks > 1 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.blocks} style={{ flexGrow: 0 }}>
+                {Array.from({ length: blocks }, (_, i) => i + 1).map((b) => {
+                  const from = (b - 1) * BLOCK + 1;
+                  const to = Math.min(total, b * BLOCK);
+                  const on = b === block;
+                  return (
+                    <Press
+                      key={b}
+                      feel="tick"
+                      onPress={() => setBlock(b)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={t("seats.block", { from, to })}
+                      style={[styles.block, { backgroundColor: on ? house.solid : house.panel }]}
+                    >
+                      <Txt size="small" weight="semi" color={on ? house.onSolid : house.text}>{`${from}–${to}`}</Txt>
+                    </Press>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+        }
+        ListEmptyComponent={
+          loading ? (
+            <View style={{ paddingTop: 60 }}>
+              <Holes color={house.text} label={t("common.loading")} />
+            </View>
+          ) : error ? (
+            <Failed />
+          ) : (
+            <Nothing title={t("seats.emptyTitle")} text={t("seats.emptyText")} />
+          )
+        }
+      />
+
+      <View style={[styles.desk, { paddingBottom: Math.max(insets.bottom, 14) }]}>
+        {shown ? (
+          <Animated.View key={shown.text} entering={FadeIn.duration(160)}>
+            <Note icon={shown.icon} tone="warn" style={{ backgroundColor: house.raised }}>
+              {shown.text}
+            </Note>
+          </Animated.View>
+        ) : (
+          <View style={styles.legend}>
+            {(["free", "mine", "held", "taken"] as const).map((s) => (
+              <View key={s} accessible style={styles.key}>
+                <Picture name={s === "mine" ? `seat-mine-${paper}` : `seat-${s}`} width={17} />
+                <Txt size="caption" weight="medium" tone="soft" maxFontSizeMultiplier={1.15}>
+                  {t(`seats.${s}`)}
+                </Txt>
+              </View>
+            ))}
+          </View>
+        )}
+        <View style={styles.sum}>
+          <Txt size="lead" weight="bold" numberOfLines={2} style={{ flex: 1 }} accessibilityLiveRegion="polite">
+            {chosen}
+          </Txt>
+          <Txt size="small" weight="medium" tone="soft">
+            {t("seats.each", { price: shortMoney(price) })}
+          </Txt>
+        </View>
+        <TicketButton
+          label={t("seats.hold", { count: list.length })}
+          aside={shortMoney(price * list.length)}
+          disabled={!list.length || !online}
+          loading={busy}
+          stub={papers[paper]}
+          stubFront={INK}
+          onPress={hold}
+        />
+      </View>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  blocks: { gap: 8, paddingHorizontal: GUTTER, paddingTop: 12 },
+  block: { minHeight: 44, paddingHorizontal: 16, borderRadius: 13, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
+  desk: { backgroundColor: house.panel, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderCurve: "continuous", paddingTop: 14, paddingHorizontal: GUTTER, gap: 12 },
+  legend: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 24 },
+  key: { flexDirection: "row", alignItems: "flex-end", gap: 7 },
+  sum: { flexDirection: "row", alignItems: "baseline", gap: 12 },
+});

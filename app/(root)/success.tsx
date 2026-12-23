@@ -1,183 +1,87 @@
-import CustomButton from "@/components/CustomButton";
-import { useTheme } from "@/context/ThemeContext";
-import { Ionicons } from "@expo/vector-icons";
+import { ratio } from "@/assets/3d";
+import LoadingScreen from "@/components/LoadingScreen";
+import { GRIP, PrintOut } from "@/components/ticket/PrintOut";
+import { TicketFront } from "@/components/ticket/TicketFront";
+import { Button, TextLink } from "@/components/ui/Button";
+import { PosterTitle } from "@/components/ui/PosterTitle";
+import { Screen } from "@/components/ui/Screen";
+import { Txt } from "@/components/ui/Txt";
+import { useEvent } from "@/hooks/useEvent";
+import { seatsOnStub } from "@/lib/format";
+import { layoutPoster } from "@/theme/poster";
+import { GUTTER, paperOf } from "@/theme/tokens";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-export default function BookingSuccess() {
-  const params = useLocalSearchParams<{
-    event_title: string;
-    seat_numbers: string;
-    total_price: string;
-    quantity: string;
-    category_name: string;
-  }>();
+/** Height of the sentence and the buttons under the ticket. */
+const FOOT = 150;
 
-  const router = useRouter();
-  const { colors } = useTheme();
+export default function Success() {
+  const params = useLocalSearchParams<{ event_id: string; category_id: string; seat_numbers: string; count: string }>();
+  const { event, loading } = useEvent(params.event_id);
   const { t } = useTranslation();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const [printed, setPrinted] = useState(false);
+  const said = useSharedValue(0);
+  const words = useAnimatedStyle(() => ({ opacity: said.value }));
+
+  const count = Number(params.count) || 1;
+  const wallet = () => router.dismissTo({ pathname: "/ticket", params: { event: params.event_id } });
+  if (!event && loading) return <LoadingScreen />;
+
+  const paper = paperOf(event?.category);
+  const block = width - GUTTER * 2;
+  const title = { maxHeight: Math.min(132, height * 0.15), maxLines: 2 };
+  const top = insets.top + 14;
+  const printer = Math.min(width - 16, 440);
+  const above = top + layoutPoster(t("success.title"), block, title).height + 20 + (printer / ratio.printer) * 0.85;
+  const bottom = FOOT + Math.max(insets.bottom, 14);
+  const ticketHeight = Math.min(490, height - above - bottom + GRIP);
+  const ticketWidth = Math.min(printer * 0.84, ticketHeight * 0.8);
+  const kind = event?.ticket_categories.find((k) => k.category_id === params.category_id);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView
-        contentContainerStyle={{
-          flexGrow: 1,
-          justifyContent: "center",
-          padding: 24,
-        }}
-      >
-        <View style={{ alignItems: "center", marginBottom: 40 }}>
-          {/* Success Icon */}
-          <View
-            style={{
-              width: 100,
-              height: 100,
-              borderRadius: 50,
-              backgroundColor: colors.primaryLight,
-              alignItems: "center",
-              justifyContent: "center",
-              marginBottom: 24,
-              borderWidth: 2,
-              borderColor: colors.primary,
+    // SinoTicket's own blue, so that the ticket stands out on it.
+    <Screen paper={paper === "azur" ? "lilas" : "azur"} bar="dark">
+      <View style={{ paddingTop: top, alignItems: "center", gap: 20 }}>
+        <PosterTitle width={block} {...title}>
+          {t("success.title")}
+        </PosterTitle>
+        {event && (
+          <PrintOut
+            width={printer}
+            ticketWidth={ticketWidth}
+            ticketHeight={ticketHeight}
+            drop={height}
+            onPrinted={() => {
+              setPrinted(true);
+              said.set(withTiming(1, { duration: 200 }));
             }}
+            onTorn={wallet}
           >
-            <Ionicons
-              name="checkmark-circle"
-              size={60}
-              color={colors.primary}
-            />
-          </View>
-
-          <Text
-            style={{
-              color: colors.text,
-              fontFamily: "Syne_700Bold",
-              fontSize: 28,
-              textAlign: "center",
-              marginBottom: 12,
-            }}
-          >
-            {t("bookingSuccess.title")}
-          </Text>
-          <Text
-            style={{
-              color: colors.subtext,
-              fontSize: 16,
-              textAlign: "center",
-              paddingHorizontal: 20,
-            }}
-          >
-            {t("bookingSuccess.subtitle", { eventTitle: params.event_title })}
-          </Text>
-        </View>
-
-        {/* Order Details Card */}
-        <View
-          style={{
-            backgroundColor: colors.card,
-            borderRadius: 24,
-            padding: 24,
-            borderWidth: 1,
-            borderColor: colors.cardBorder,
-            marginBottom: 40,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              marginBottom: 20,
-            }}
-          >
-            <View>
-              <Text
-                style={{
-                  color: colors.subtext,
-                  fontSize: 12,
-                  fontWeight: "700",
-                  marginBottom: 4,
-                }}
-              >
-                {t("bookingSuccess.tickets")}
-              </Text>
-              <Text
-                style={{ color: colors.text, fontSize: 16, fontWeight: "700" }}
-              >
-                {params.quantity}x {params.category_name}
-              </Text>
-            </View>
-            <View style={{ alignItems: "flex-end" }}>
-              <Text
-                style={{
-                  color: colors.subtext,
-                  fontSize: 12,
-                  fontWeight: "700",
-                  marginBottom: 4,
-                }}
-              >
-                {t("bookingSuccess.totalPaid")}
-              </Text>
-              <Text
-                style={{
-                  color: colors.primary,
-                  fontSize: 16,
-                  fontWeight: "800",
-                }}
-              >
-                {params.total_price} XAF
-              </Text>
-            </View>
-          </View>
-
-          <View
-            style={{
-              borderTopWidth: 1,
-              borderTopColor: colors.border,
-              paddingTop: 20,
-            }}
-          >
-            <Text
-              style={{
-                color: colors.subtext,
-                fontSize: 12,
-                fontWeight: "700",
-                marginBottom: 4,
-              }}
-            >
-              {t("bookingSuccess.seatAssignments")}
-            </Text>
-            <Text
-              style={{ color: colors.text, fontSize: 15, fontWeight: "600" }}
-            >
-              {params.seat_numbers}
-            </Text>
-          </View>
-        </View>
-
-        {/* Actions */}
-        <View style={{ gap: 16 }}>
-          <CustomButton
-            title={t("bookingSuccess.viewMyTickets")}
-            onPress={() => router.replace("/(root)/(tabs)/ticket")}
-          />
-          <TouchableOpacity
-            onPress={() => router.replace("/(root)/(tabs)/home")}
-            style={{
-              paddingVertical: 18,
-              alignItems: "center",
-            }}
-          >
-            <Text
-              style={{ color: colors.subtext, fontSize: 16, fontWeight: "700" }}
-            >
-              {t("bookingSuccess.backToHome")}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+            <TicketFront event={event} section={kind?.name ?? ""} seat={seatsOnStub(params.seat_numbers ?? "", count)} seats={count} width={ticketWidth} height={ticketHeight} lead={GRIP - 4} />
+          </PrintOut>
+        )}
+      </View>
+      <View style={[styles.foot, { height: bottom, paddingBottom: Math.max(insets.bottom, 14) }]} pointerEvents="box-none">
+        <Animated.View style={words}>
+          <Txt weight="semi" align="center" accessibilityLiveRegion="polite">
+            {printed ? t("success.text", { count }) : t("success.printing")}
+          </Txt>
+        </Animated.View>
+        <Button label={t("success.see", { count })} onPress={wallet} />
+        <TextLink label={t("success.home")} onPress={() => router.dismissTo("/home")} />
+      </View>
+    </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  foot: { position: "absolute", left: GUTTER, right: GUTTER, bottom: 0, justifyContent: "flex-end", gap: 12 },
+});

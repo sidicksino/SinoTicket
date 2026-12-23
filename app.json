@@ -14,25 +14,23 @@
         "dark": "./assets/icons/ios-dark.png",
         "tinted": "./assets/icons/ios-tinted.png"
       },
-      "bundleIdentifier": "com.sidick102.SinoTicket"
+      "bundleIdentifier": "com.sidick102.SinoTicket",
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#ffffff",
+        "backgroundColor": "#4B8BFF",
         "foregroundImage": "./assets/icons/adaptive-icon.png",
-        "monochromeImage": "./assets/icons/adaptive-icon.png"
+        "monochromeImage": "./assets/icons/adaptive-mono.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.sidick102.SinoTicket",
-      "backgroundColor": "#ffffff",
-      "permissions": [
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
-        "android.permission.ACCESS_MEDIA_LOCATION",
-        "android.permission.READ_MEDIA_IMAGES",
-        "android.permission.READ_MEDIA_VIDEO",
-        "android.permission.READ_MEDIA_AUDIO"
+      "backgroundColor": "#ECEDF0",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ]
     },
     "web": {
@@ -51,13 +49,18 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/icons/splash-icon-dark.png",
-          "imageWidth": 200,
+          "image": "./assets/icons/splash.png",
+          "imageWidth": 260,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#4B8BFF",
           "dark": {
-            "image": "./assets/icons/splash-icon-light.png",
-            "backgroundColor": "#000000"
+            "image": "./assets/icons/splash.png",
+            "backgroundColor": "#4B8BFF"
+          },
+          "android": {
+            "image": "./assets/icons/splash.png",
+            "imageWidth": 190,
+            "backgroundColor": "#4B8BFF"
           }
         }
       ],
@@ -65,18 +68,38 @@
       "expo-web-browser",
       "expo-notifications",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "SinoTicket uses the camera to read the code on tickets at the door.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "SinoTicket opens your photos so that you can choose a picture for your profile.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-media-library",
         {
-          "photosPermission": "Allow SinoTicket to access your photos.",
-          "savePhotosPermission": "Allow SinoTicket to save photos to your library.",
-          "isAccessMediaLocationEnabled": true
+          "photosPermission": "SinoTicket opens your photos so that you can choose a picture for your profile.",
+          "savePhotosPermission": "SinoTicket saves a picture of your ticket in your photos.",
+          "granularPermissions": []
         }
       ],
       "expo-font",
       "expo-image",
       "expo-localization",
       "expo-sharing",
-      "expo-status-bar"
+      [
+        "expo-status-bar",
+        {
+          "style": "dark"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
@@ -94,6 +117,10 @@
     },
     "updates": {
       "url": "https://u.expo.dev/0a749316-1b99-4850-9fe5-b20eadedf7fd"
+    },
+    "locales": {
+      "en": "./languages/en.json",
+      "fr": "./languages/fr.json"
     }
   }
 }
