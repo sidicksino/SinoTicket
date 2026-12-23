@@ -13,7 +13,7 @@ export type EventRow = {
   artist_lineup: { name: string; time: string }[];
   ticket_categories: TicketKind[];
 };
-export type Venue = { _id: string; name: string; location: string; capacity: number; admin_id: { _id: string; name: string; email: string } | null };
+export type Venue = { _id: string; name: string; location: string; capacity: number; admin_id: { _id: string; name: string } | null };
 export type Section = {
   _id: string;
   name: string;

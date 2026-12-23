@@ -11,7 +11,7 @@ It talks to the Convex backend in `/convex` (URL in `VITE_CONVEX_URL`). Operatio
 
 ## 2. Tech Stack
 
-React 19, Vite, Tailwind CSS 4, Clerk (sign-in), Convex (data), React Router and Lucide icons. The chart and the seat plan are drawn by hand, without a chart library.
+React 19, Vite, Tailwind CSS 4, Clerk (sign-in), Convex (data), React Router and Lucide icons; three.js for the 3D and Remotion for the film. The chart and the seat plan are drawn by hand, without a chart library.
 
 The look follows `docs/DESIGN.md`: one black ink on coloured paper, one paper per kind of event. Colours and breakpoints are in `src/index.css`. Use the named breakpoints (`room:`, `desk:`) instead of `px` ones: Tailwind cannot sort `px` and `rem` breakpoints together.
 
@@ -19,11 +19,14 @@ The look follows `docs/DESIGN.md`: one black ink on coloured paper, one paper pe
 
 ```
 src/
-├── main.tsx        # Themes, languages and the public pages (no sign-in, no Convex)
-├── App.tsx         # Sign-in, the admin check and all other pages
-├── pages/          # One file per page; publicTexts.ts holds help, privacy and terms
-├── components/     # Frame, seat plan, chart, tickets; events/ has the event sheet and form
+├── main.tsx        # Themes, languages, the site at / and the dashboard at /admin
+├── App.tsx         # The dashboard: sign-in, the admin check and its pages
+├── pages/          # One file per page; publicTexts.ts and landingTexts.ts hold the public words
+├── components/     # Frame, seat plan, chart, tickets; events/ has the event sheet and form,
+│                   # landing/ the sections of the landing page
 ├── components/ui/  # Buttons, fields, dialogs, tables, posters, prints
+├── three/          # 3D scenes: kit.ts (shared), journey.ts (landing page), pass.ts (sign-in)
+├── film/           # The Remotion film
 ├── lib/            # Live data, calls to Convex, dates and money
 ├── brand/          # Printing photos in one ink, poster titles
 ├── assets/         # Fonts, prints and 3D pictures, copied from the mobile app
@@ -58,12 +61,20 @@ npm install
 ```bash
 npm run dev
 ```
-The dashboard typically opens on `http://localhost:5173`.
+The site opens on `http://localhost:5173`, the dashboard on `http://localhost:5173/admin`.
 
 ### Who can sign in
 Only Clerk users whose `publicMetadata.role` is `Admin`. The dashboard waits until Convex confirms the role before showing any page.
 
-## 5. Data Access Pattern
+## 5. The Landing Page
+
+- **Two routers.** The dashboard has its own router with `basename="/admin"`, so `/events` inside it means `/admin/events`. A link from the site to the dashboard, or back, is a plain `<a>`. Old addresses such as `/events` are sent on to `/admin/events`.
+- **3D.** `three/journey.ts` draws on one canvas that stays in place while the sections scroll under it. One unit is one CSS pixel, so objects stand where the page keeps room for them. It loads after the page. Without WebGL there are pictures instead, and with "reduce motion" nothing swings.
+- **What's on** shows the real upcoming events from Convex, without an account.
+- **Store buttons** appear when you fill in `STORES` in `lib/places.ts`. Until then the page says that the app is a test version and offers an e-mail address.
+- **The film** (`film/`) plays in the page and can be saved as a video with `npm run film`. That needs Chrome; Remotion downloads its own the first time. Remotion is free for individuals and companies of up to three people; a larger company needs a [licence](https://remotion.dev/license).
+
+## 6. Data Access Pattern
 
 ```ts
 import { api, call, convex } from "../lib/api";

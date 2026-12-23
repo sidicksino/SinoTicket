@@ -1,6 +1,6 @@
 # SinoTicket design
 
-What the app looks like, why, and how to keep it that way. It covers the mobile app. The admin dashboard follows the same rules; its own parts are listed in [`admin-dashboard/PROJECT_GUIDE.md`](../admin-dashboard/PROJECT_GUIDE.md).
+What the app looks like, why, and how to keep it that way. It covers the mobile app. The website (the landing page and the admin dashboard) follows the same rules; its own parts are listed in [`admin-dashboard/PROJECT_GUIDE.md`](../admin-dashboard/PROJECT_GUIDE.md).
 
 <p align="center"><img src="screenshots/overview.webp" alt="Welcome page, home, event, seat map and wallet" width="100%" /></p>
 

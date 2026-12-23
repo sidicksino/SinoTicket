@@ -5,6 +5,7 @@ import { heroFacing } from "../brand/pictures";
 import { OnPaper } from "../context/ThemeContext";
 import { useTitle, useTranslation } from "../i18n";
 import { useMedia } from "../lib/hooks";
+import { ADMIN } from "../lib/places";
 import { cn } from "../lib/utils";
 import { publicTexts, SUPPORT, type PublicPageName } from "../pages/publicTexts";
 import { LanguageSwitch } from "./LanguageSwitch";
@@ -33,7 +34,9 @@ export function PublicPage({ name }: { name: PublicPageName }) {
       <OnPaper paper="azur">
         <header className="mx-auto w-full max-w-[720px] px-5 pt-4 pb-7">
           <div className="flex items-center justify-between gap-4">
-            <img src={heroFacing} alt="SinoTicket" width={609} height={480} className="h-auto w-[76px]" />
+            <Link to="/">
+              <img src={heroFacing} alt="SinoTicket" width={609} height={480} className="h-auto w-[76px]" />
+            </Link>
             <LanguageSwitch className="w-[116px]" />
           </div>
           <PosterTitle as="h1" maxLines={1} maxCap={roomy ? 84 : 60} className="mt-6">
@@ -84,9 +87,9 @@ export function PublicPage({ name }: { name: PublicPageName }) {
 
       <footer className="mx-auto flex w-full max-w-[720px] flex-wrap justify-between gap-x-6 gap-y-1 px-5 pb-8 text-sm text-soft">
         <span>{t.site.updated}</span>
-        <Link to="/" className="hover:underline">
+        <a href={ADMIN} className="hover:underline">
           {t.site.organisers}
-        </Link>
+        </a>
       </footer>
     </div>
   );

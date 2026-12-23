@@ -1,3 +1,4 @@
+import heroFacing from "../assets/3d/hero/hero-18.webp";
 import type { Kind, Paper } from "./tokens";
 
 /** 3D objects from design/3d, copied from the mobile app. */
@@ -22,7 +23,5 @@ export const kindObject: Record<Kind | "All", { src: string; height: number; rat
   Fashion: { src: at("cat-fashion"), height: 47, ratio: 0.8258 },
 };
 
-/** The ticket of the logo, photographed all the way round. The middle picture faces you. */
-const turn = import.meta.glob<string>("../assets/3d/hero/*.webp", { eager: true, query: "?url", import: "default" });
-export const heroTurn = Object.keys(turn).sort().map((key) => turn[key]);
-export const heroFacing = heroTurn[Math.floor(heroTurn.length / 2)];
+/** The tickets of the logo, facing you. The film turns them all the way round: film/turn.ts. */
+export { heroFacing };

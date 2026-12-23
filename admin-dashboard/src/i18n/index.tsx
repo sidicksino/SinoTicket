@@ -8,6 +8,9 @@ export type Texts = typeof en;
 /** The type makes sure that both languages have the same texts. */
 const resources: Record<Locale, Texts> = { en, fr };
 
+/** Every language by its own name, in the order they are offered. */
+export const languageNames: Record<Locale, string> = { fr: "Français", en: "English" };
+
 const KEY = "sino-lang";
 
 /** ?lang=fr in the address, then what was chosen here before, then the language of the browser. */

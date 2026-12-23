@@ -46,7 +46,7 @@ The system is split into two codebases inside a single monorepo:
 |---|---|---|
 | Mobile App | `/` (root) | Expo / React Native |
 | Backend | `/convex` | Convex (database, functions, file storage, scheduling) |
-| Admin Dashboard | `/admin-dashboard` | (Separate app, same look as the mobile app; its help, privacy and terms pages are public) |
+| Website and Admin Dashboard | `/admin-dashboard` | React + Vite. The landing page is at `/`, the dashboard at `/admin`; the help, privacy and terms pages are public too |
 
 ### System Architecture
 

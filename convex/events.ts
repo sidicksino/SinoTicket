@@ -44,10 +44,9 @@ function buildCategories(
   });
 }
 
-/** Event as the UIs expect it: ISO date, live status, venue/admin embedded. */
+/** Event as the UIs expect it: ISO date, live status, venue embedded. Everybody can read it, so no name or e-mail of its organiser. */
 async function shape(ctx: QueryCtx, event: Doc<"events">) {
   const venue = event.venue_id ? await ctx.db.get(event.venue_id) : null;
-  const admin = await ctx.db.get(event.admin_id);
   return {
     ...stamp(event),
     date: iso(event.date),
@@ -55,7 +54,6 @@ async function shape(ctx: QueryCtx, event: Doc<"events">) {
     venue_id: venue
       ? { _id: venue._id, name: venue.name, location: venue.location, capacity: venue.capacity }
       : null,
-    admin_id: admin ? { _id: admin._id, name: admin.name, email: admin.email } : null,
   };
 }
 

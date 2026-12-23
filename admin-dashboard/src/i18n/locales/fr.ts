@@ -64,6 +64,8 @@ const fr: Texts = {
   },
   kinds: { All: "Tout", Music: "Musique", Sports: "Sport", Cultural: "Culture", Business: "Business", Fashion: "Mode" },
   auth: {
+    role: "Organisateur",
+    blank: "vous@exemple.com",
     title: "Entrée des artistes",
     intro: "Pour les organisateurs. Connectez-vous avec le compte qui a reçu l’accès.",
     email: "E-mail",

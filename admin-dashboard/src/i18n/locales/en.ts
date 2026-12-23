@@ -63,6 +63,8 @@ const en = {
   kinds: { All: "All", Music: "Music", Sports: "Sports", Cultural: "Culture", Business: "Business", Fashion: "Fashion" },
   auth: {
     title: "Stage door",
+    role: "Organiser",
+    blank: "you@example.com",
     intro: "For organisers. Sign in with the account that was given access.",
     email: "Email",
     password: "Password",

@@ -48,7 +48,7 @@ The app is available in **English and French** and supports **light and dark mod
 
 ### For organizers (admins)
 - **Ticket scanner:** scan a QR code at the door. The whole screen says whether to let the person in, and the ticket can't be used twice.
-- **Admin dashboard (web):**
+- **Admin dashboard (web, at `/admin`):**
   - Revenue, tickets sold, users and events at a glance, with a six-month sales chart.
   - Manage venues, sections (nested), and seats (generate thousands at once).
   - Create and edit events: images, categories, line-up, and ticket categories linked to sections.
@@ -84,7 +84,7 @@ The rules, and how to extend them, are in **[docs/DESIGN.md](docs/DESIGN.md)**.
 | 3D pictures | [Blender](https://www.blender.org), scripted in Python |
 | Backend | [Convex](https://convex.dev): database, server functions, scheduled jobs, file storage |
 | Authentication | [Clerk](https://clerk.com): email and Google sign-in, with roles for admins |
-| Admin dashboard | React + Vite, Tailwind CSS |
+| Website and admin dashboard | React + Vite, Tailwind CSS, [three.js](https://threejs.org) for the 3D, [Remotion](https://remotion.dev) for the film |
 | Notifications | Expo push notifications |
 | Languages | i18next (English, French) |
 
@@ -192,7 +192,7 @@ The first time, the phone needs two switches: **Developer Mode** (Settings → P
 
 We build the app itself and do not test it in Expo Go. iOS 27 only opens apps that use Apple's "scene" start-up; Expo 58 takes care of that.
 
-### 5. Admin dashboard (optional)
+### 5. Website and admin dashboard (optional)
 
 Create `admin-dashboard/.env`:
 
@@ -207,7 +207,13 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. The help, privacy and terms pages (`/help-center`, `/privacy-policy`, `/terms-of-service`) open without an account, on a phone too; everything else needs an admin.
+Then open http://localhost:5173.
+
+| Address | What it is | Who |
+|---|---|---|
+| `/` | The landing page: one ticket in 3D from the seat to the door, what's on, and a short film | Everyone |
+| `/help-center`, `/privacy-policy`, `/terms-of-service` | Help and legal pages | Everyone |
+| `/admin` | The dashboard | Admins |
 
 ### Making someone an admin
 
@@ -236,7 +242,7 @@ SinoTicket/
 │   ├── reservations.ts  #   15-minute seat holds
 │   ├── tickets.ts       #   checkout, wallet, QR verification
 │   └── …                #   events, venues, sections, seats, users, dashboard
-├── admin-dashboard/     # Web admin panel (React + Vite)
+├── admin-dashboard/     # Website: landing page at /, admin panel at /admin
 └── docs/                # Design notes, and the pictures in this README
 ```
 
@@ -244,7 +250,7 @@ SinoTicket/
 
 1. **Backend:** run `npx convex deploy` (it creates the production deployment the first time), then connect your production Clerk app with the same `npx convex env set` commands.
 2. **Mobile:** build with EAS, setting `EXPO_PUBLIC_CONVEX_URL` and `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` in the EAS environment.
-3. **Admin dashboard:** deploy `admin-dashboard/` to Vercel, setting `VITE_CONVEX_URL` and `VITE_CLERK_PUBLISHABLE_KEY`.
+3. **Website and admin dashboard:** deploy `admin-dashboard/` to Vercel, setting `VITE_CONVEX_URL` and `VITE_CLERK_PUBLISHABLE_KEY`.
 
 Everything runs on the free plans of Convex, Clerk and Vercel at the app's current size.
 
