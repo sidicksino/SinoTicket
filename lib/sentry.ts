@@ -37,7 +37,7 @@ Sentry.init({
   sendDefaultPii: false,
 
   // How fast pages open and answers come: every time while building, one visit in ten for real people.
-  tracesSampleRate: 1,
+  tracesSampleRate: __DEV__ ? 1 : 0.1,
   // Clerk and Convex do not write to this Sentry, so they need no mark on what we ask them.
   tracePropagationTargets: [],
 

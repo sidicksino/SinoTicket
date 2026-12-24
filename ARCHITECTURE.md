@@ -676,6 +676,7 @@ If you work with an AI coding agent, Expo's own skills help it: `npx skills add 
 - **Nobody's details.** E-mail addresses, ticket codes and what follows the `?` in an address are taken out before sending. Never put a name in a `console.warn` or an error message: a name can't be recognised.
 - **Replays** are sent only when something broke. All words and pictures are painted over. A new native view that shows something private goes in `maskedViewClasses`.
 - **Readable errors:** a build with `SENTRY_AUTH_TOKEN` sends Sentry the map from the built code to ours. `npm run iphone` leaves that step out when the token is missing.
+- **Version:** `@sentry/react-native` is newer than the one Expo recommends (`expo.install.exclude` in `package.json`): versions before 8.33 can't follow the pages of Expo Router 58. Drop the exception once Expo recommends 8.33 or later.
 - **The backend** has no Sentry of its own. Its faults are reported by the app or website that got the answer, under the name of the function (`convex.function`); the details are in the Convex dashboard, under Logs.
 
 ---
