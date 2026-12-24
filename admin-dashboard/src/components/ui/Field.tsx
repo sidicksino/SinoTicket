@@ -65,7 +65,7 @@ export function Select({ label, bare, hint, error, className, icon: Icon, childr
         <select id={id} className={cn(box, edge(error), "h-11 appearance-none truncate pr-10 pl-3.5", Icon && "pl-10.5")} {...described(id, { label, hint, error })} {...rest}>
           {children}
         </select>
-        <ChevronDown size={18} strokeWidth={2.3} aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2" />
+        {!rest.disabled && <ChevronDown size={18} strokeWidth={2.3} aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2" />}
       </div>
     </Frame>
   );

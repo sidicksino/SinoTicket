@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { fail, requireAdmin, stamp } from "./lib";
+import { fail, openEvents, requireAdmin, stamp } from "./lib";
+import { SOLD } from "./rules";
 
 const venueFields = {
   name: v.string(),
@@ -71,6 +72,9 @@ export const remove = mutation({
   handler: async (ctx, { id }) => {
     await requireAdmin(ctx);
     if (!(await ctx.db.get(id))) fail("Venue not found");
+    // People with a ticket still have to know where to go.
+    const events = await openEvents(ctx, id);
+    if (events.some((e) => e.ticket_categories.some((k) => k.sold > 0))) fail(SOLD.venue);
     await ctx.db.delete(id);
     return { message: "Venue deleted successfully" };
   },

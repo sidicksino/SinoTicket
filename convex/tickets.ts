@@ -5,6 +5,7 @@ import {
   fail,
   getCurrentUser,
   iso,
+  offer,
   paginate,
   randomHex,
   requireAdmin,
@@ -12,6 +13,7 @@ import {
   stamp,
 } from "./lib";
 import { tokensOf } from "./push";
+import { REFUSED } from "./rules";
 import { paymentMethod } from "./schema";
 
 /** Turn an active reservation into a ticket (payment is simulated for now). */
@@ -23,13 +25,13 @@ export const checkout = mutation({
     const reservation = await ctx.db.get(reservation_id);
     if (!reservation) fail("Reservation not found");
     if (reservation.user_id !== user._id) fail("Not your reservation");
-    if (reservation.status !== "Active") fail(`Reservation is already ${reservation.status}`);
-    if (reservation.expires_at < Date.now()) {
-      fail("Reservation has expired. Please select the seat again.");
-    }
+    if (reservation.status === "Completed") fail("Reservation is already Completed");
 
-    const seat = await ctx.db.get(reservation.seat_id);
-    if (!seat) fail("Seat not found");
+    // The sale may have ended, or the event may have changed, since the seat was held.
+    const { event, seat, kind } = await offer(ctx, reservation);
+    if (reservation.status !== "Active" || reservation.expires_at <= Date.now()) {
+      fail(REFUSED.expired);
+    }
 
     const duplicate = await ctx.db
       .query("tickets")
@@ -38,20 +40,12 @@ export const checkout = mutation({
       )
       .first();
     if (duplicate) fail("Ticket already exists for this seat");
-
-    // The ticket category is the one mapped to the seat's section (else the first).
-    const event = await ctx.db.get(reservation.event_id);
-    const categories = event?.ticket_categories ?? [];
-    const index = Math.max(
-      0,
-      categories.findIndex((c) => c.section_id === seat.section_id),
-    );
-    const category = categories[index];
+    if (kind.sold >= kind.quantity) fail(REFUSED.soldOut);
 
     const paymentId = await ctx.db.insert("payments", {
       user_id: user._id,
       event_id: reservation.event_id,
-      amount: category?.price ?? 0,
+      amount: kind.price,
       currency: "XAF",
       status: "Success",
       payment_method,
@@ -59,28 +53,25 @@ export const checkout = mutation({
     });
 
     const ticketId = await ctx.db.insert("tickets", {
-      event_id: reservation.event_id,
+      event_id: event._id,
+      category_id: kind.category_id,
       attendee_id: user._id,
       seat_id: seat._id,
       qr_code: `SINO_TK_${randomHex(64)}`,
       status: "Active",
-      ...(category ? { category_id: category.category_id } : {}),
     });
 
     await ctx.db.patch(reservation_id, { status: "Completed" });
-    if (event && category) {
-      await ctx.db.patch(event._id, {
-        ticket_categories: categories.map((c, i) =>
-          i === index ? { ...c, sold: c.sold + 1 } : c,
-        ),
-      });
-    }
+    await ctx.db.patch(event._id, {
+      ticket_categories: event.ticket_categories.map((k) =>
+        k === kind ? { ...k, sold: k.sold + 1 } : k,
+      ),
+    });
 
-    const title = event?.title ?? "the event";
     await ctx.db.insert("notifications", {
       user_id: user.user_id,
       title: "Booking Confirmed!",
-      message: `Your ticket for "${title}" is ready. Tap to open your Digital Wallet.`,
+      message: `Your ticket for "${event.title}" is ready. Tap to open your Digital Wallet.`,
       type: "BOOKING",
       is_read: false,
       link: "/(root)/(tabs)/ticket",
@@ -90,7 +81,7 @@ export const checkout = mutation({
       await ctx.scheduler.runAfter(0, internal.push.send, {
         tokens,
         title: "Booking Confirmed!",
-        body: `Your ticket for "${title}" is ready.`,
+        body: `Your ticket for "${event.title}" is ready.`,
         data: { ticketId, screen: "ticket" },
       });
     }
@@ -150,34 +141,40 @@ export const mine = query({
   },
 });
 
-/** Door scanner (admins only): validates a QR code and marks the ticket used. */
+/**
+ * Door scanner (admins only): checks a QR code for the event at this door and marks the ticket used.
+ * A ticket for another event stays unused, because its owner still needs it there.
+ */
 export const verify = mutation({
-  args: { qr: v.string() },
-  handler: async (ctx, { qr }) => {
+  args: { qr: v.string(), event_id: v.id("events") },
+  handler: async (ctx, { qr, event_id }) => {
     await requireAdmin(ctx);
     const ticket = await ctx.db
       .query("tickets")
       .withIndex("by_qr", (q) => q.eq("qr_code", qr.trim()))
       .unique();
     if (!ticket) return { valid: false, message: "Invalid ticket" };
-    if (ticket.status === "Used") return { valid: false, message: "Already used" };
-    if (ticket.status === "Refunded") return { valid: false, message: "Ticket was refunded" };
 
-    await ctx.db.patch(ticket._id, { status: "Used" });
     const event = await ctx.db.get(ticket.event_id);
     const seat = await ctx.db.get(ticket.seat_id);
-    return {
-      valid: true,
-      message: "Valid ticket ✅",
-      ticket: {
-        ...stamp(ticket),
-        status: "Used" as const,
-        event_id: event
-          ? { _id: event._id, title: event.title, category: event.category, date: iso(event.date) }
-          : null,
-        seat_id: seat ? { _id: seat._id, number: seat.number } : null,
-      },
+    const details = {
+      _id: ticket._id,
+      kind: event?.ticket_categories.find((k) => k.category_id === ticket.category_id)?.name ?? null,
+      event_id: event
+        ? { _id: event._id, title: event.title, category: event.category, date: iso(event.date) }
+        : null,
+      seat_id: seat ? { _id: seat._id, number: seat.number } : null,
     };
+    if (ticket.event_id !== event_id) {
+      return { valid: false, message: "Another event", ticket: details };
+    }
+    if (ticket.status === "Used") return { valid: false, message: "Already used", ticket: details };
+    if (ticket.status === "Refunded") {
+      return { valid: false, message: "Ticket was refunded", ticket: details };
+    }
+
+    await ctx.db.patch(ticket._id, { status: "Used" });
+    return { valid: true, message: "Valid ticket ✅", ticket: details };
   },
 });
 

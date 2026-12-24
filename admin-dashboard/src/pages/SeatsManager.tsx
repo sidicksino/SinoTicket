@@ -16,7 +16,7 @@ import { Failed, Nothing, Problem } from "../components/ui/States";
 import { toast } from "../components/ui/Toaster";
 import { useTitle, useTranslation } from "../i18n";
 import { api, call, convex } from "../lib/api";
-import { isOver, type EventRow, type Section } from "../lib/events";
+import { isOver, needed, type EventRow, type Section } from "../lib/events";
 import { number } from "../lib/format";
 import { useWidth } from "../lib/hooks";
 import { useEvents, useLive, useSections, useVenues } from "../lib/live";
@@ -127,7 +127,7 @@ export default function SeatsManager() {
         </>
       )}
       {section && dialog === "add" && <AddSeats section={section} onClose={() => setDialog(null)} />}
-      {section && dialog === "clear" && <ClearSeats section={section} onClose={() => setDialog(null)} />}
+      {section && dialog === "clear" && <ClearSeats section={section} sold={(events.data?.events ?? []).some((e) => needed(e, [section._id]))} onClose={() => setDialog(null)} />}
     </Page>
   );
 }
@@ -336,7 +336,7 @@ function AddSeats({ section, onClose }: { section: Section; onClose: () => void 
   );
 }
 
-function ClearSeats({ section, onClose }: { section: Section; onClose: () => void }) {
+function ClearSeats({ section, sold, onClose }: { section: Section; sold: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const s = t.seats;
   const [busy, setBusy] = useState(false);
@@ -351,9 +351,8 @@ function ClearSeats({ section, onClose }: { section: Section; onClose: () => voi
     onClose();
   };
   return (
-    <Confirm title={s.clearTitle} action={section.seat_count ? s.clearAction(section.seat_count) : s.clear} busy={busy} problem={problem} onConfirm={remove} onClose={() => !busy && onClose()}>
+    <Confirm title={s.clearTitle} action={section.seat_count ? s.clearAction(section.seat_count) : s.clear} stays={sold && t.sold.seats} busy={busy} problem={problem} onConfirm={remove} onClose={() => !busy && onClose()}>
       <p>{s.clearText(section.seat_count ?? 0, section.name)}</p>
-      <p className="font-semibold">{s.clearSold}</p>
     </Confirm>
   );
 }

@@ -24,7 +24,7 @@ Convex was chosen because:
 | Database | MongoDB Atlas | Convex database |
 | Hosting | Render free web service | Convex (cloud deployment) |
 | Auth | Clerk JWT checked by Express middleware | Clerk JWT verified by Convex (`convex/auth.config.ts`) |
-| Admin check | Clerk API call on every request | Clerk role copied to `users.role` on sign-in (`users.store` → `users.syncRoleFromClerk`) |
+| Admin check | Clerk API call on every request | Clerk role copied to `users.role` on sign-in (`users.store` → `users.syncFromClerk`) |
 | Image upload | Multer + Cloudinary | Convex file storage (`files.ts`) |
 | Seat hold expiry | MongoDB TTL index + checks at read time | Scheduled `reservations.expire` |
 | Past events | Set to "Ended" during each events request | Hourly cron (`crons.ts`) |

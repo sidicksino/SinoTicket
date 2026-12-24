@@ -1,16 +1,21 @@
+import { DateLeaf, EventRow } from "@/components/event/EventRow";
 import { Button, RoundButton } from "@/components/ui/Button";
 import { Holes } from "@/components/ui/Holes";
 import { Icon } from "@/components/ui/Icon";
 import { PosterText, PosterTitle } from "@/components/ui/PosterTitle";
 import { Press } from "@/components/ui/Press";
 import { Screen, TopBar } from "@/components/ui/Screen";
+import { Failed, Nothing } from "@/components/ui/States";
 import { Txt } from "@/components/ui/Txt";
 import { OnPaper } from "@/context/ThemeContext";
 import { useOnline } from "@/context/OnlineContext";
-import { api, useApiMutation } from "@/lib/convex";
+import { api, useApiMutation, useLiveQuery } from "@/lib/convex";
+import { atDoor, type EventItem } from "@/lib/events";
+import { longDay, time } from "@/lib/format";
 import { good, wrong } from "@/lib/haptics";
-import { GUTTER, INK, papers, type Paper } from "@/theme/tokens";
+import { GUTTER, INK, house, papers, radius, type Paper } from "@/theme/tokens";
 import { Canvas, Path } from "@shopify/react-native-skia";
+import type { FunctionReturnType } from "convex/server";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { useKeepAwake } from "expo-keep-awake";
 import * as Linking from "expo-linking";
@@ -18,20 +23,23 @@ import { useIsFocused } from "expo-router";
 import { Bar } from "@/components/ui/Bar";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AppState, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-type Kind = "ok" | "used" | "refunded" | "unknown" | "failed" | "forbidden" | "offline";
-type Verdict = { kind: Kind; event?: string; seat?: number };
+type Kind = "ok" | "used" | "refunded" | "other" | "unknown" | "failed" | "forbidden" | "offline";
+type Verdict = { kind: Kind; ticket?: FunctionReturnType<typeof api.tickets.verify>["ticket"] };
 
-const PAPER: Record<Kind, Paper> = { ok: "pelouse", used: "tomate", refunded: "tomate", unknown: "tomate", failed: "soleil", forbidden: "soleil", offline: "soleil" };
-const ANSWERS: Record<string, Kind> = { "Already used": "used", "Ticket was refunded": "refunded", "Invalid ticket": "unknown" };
+const PAPER: Record<Kind, Paper> = { ok: "pelouse", used: "tomate", refunded: "tomate", other: "tomate", unknown: "tomate", failed: "soleil", forbidden: "soleil", offline: "soleil" };
+const ANSWERS: Record<string, Kind> = { "Already used": "used", "Ticket was refunded": "refunded", "Another event": "other", "Invalid ticket": "unknown" };
 
 /** The green sheet leaves by itself, so that the queue keeps moving. A refusal stays until you have seen it. */
 const WELCOME = 2000;
 /** The ticket that was just checked is still in front of the camera. It counts again once it has been away this long. */
 const AWAY = 2500;
+
+/** The event this phone is checking tickets for. Kept while the app runs, so that coming back here doesn't ask again. */
+let post: string | null = null;
 
 export default function Scanner() {
   const { t } = useTranslation();
@@ -43,7 +51,7 @@ export default function Scanner() {
 
   const frame = useFrame();
   if (!permission) return <Screen house>{null}</Screen>;
-  if (permission.granted) return <Scan frame={frame} />;
+  if (permission.granted) return <Door frame={frame} />;
   const { left, top, size } = frame;
   return (
     <Screen house>
@@ -75,7 +83,78 @@ function useFrame(): Frame {
 
 const Corners = ({ frame }: { frame: Frame }) => <Path path={corners(frame.left, frame.top, frame.size)} style="stroke" strokeWidth={5} strokeCap="round" color="#FFFFFF" />;
 
-function Scan({ frame }: { frame: Frame }) {
+/** A ticket only opens the door of its own event. So before the first one is scanned, it must be clear which event this is. */
+function Door({ frame }: { frame: Frame }) {
+  const { t } = useTranslation();
+  const { data, error } = useLiveQuery(api.events.door, {});
+  const [chosen, setChosen] = useState(post);
+  const [asking, setAsking] = useState(false);
+  const events = data?.events;
+  const event = events?.find((e) => e._id === chosen);
+
+  // With a single event tonight there is nothing to ask. It stays when the next one opens its doors.
+  const tonight = atDoor(events ?? []).now;
+  if (events && !event && tonight.length === 1) setChosen(tonight[0]._id);
+  useEffect(() => {
+    post = chosen;
+  }, [chosen]);
+
+  if (event && !asking) return <Scan frame={frame} event={event} onChange={() => setAsking(true)} />;
+  return (
+    <Screen house>
+      <TopBar cross title={t("scanner.title")} onBack={event && (() => setAsking(false))} />
+      {events ? (
+        <Choice
+          events={events}
+          chosen={chosen}
+          onChoose={(id) => {
+            setChosen(id);
+            setAsking(false);
+          }}
+        />
+      ) : (
+        <View style={styles.centre}>{error ? <Failed text={error === "offline" ? t("scanner.offlineText") : undefined} /> : <Holes color={house.text} size={14} label={t("common.loading")} />}</View>
+      )}
+    </Screen>
+  );
+}
+
+/** What is on now comes first: that is where someone with a scanner stands. */
+function Choice({ events, chosen, onChoose }: { events: EventItem[]; chosen: string | null; onChoose: (id: string) => void }) {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  if (!events.length)
+    return (
+      <View style={styles.centre}>
+        <Nothing picture="megaphone" pictureWidth={150} title={t("scanner.emptyTitle")} text={t("scanner.emptyText")} />
+      </View>
+    );
+  const groups = atDoor(events);
+  return (
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.choice, { paddingBottom: insets.bottom + 24 }]}>
+      <PosterTitle width={width - GUTTER * 2} maxLines={2} maxHeight={110}>
+        {t("scanner.which")}
+      </PosterTitle>
+      <Txt tone="soft">{t("scanner.whichText")}</Txt>
+      {(["now", "soon", "lately"] as const).map(
+        (when) =>
+          groups[when].length > 0 && (
+            <View key={when} style={{ marginTop: 10 }}>
+              <Txt size="title" weight="bold" accessibilityRole="header">
+                {t(`scanner.${when}`)}
+              </Txt>
+              {groups[when].map((event) => (
+                <EventRow key={event._id} event={event} chosen={event._id === chosen} onChoose={() => onChoose(event._id)} />
+              ))}
+            </View>
+          ),
+      )}
+    </ScrollView>
+  );
+}
+
+function Scan({ frame, event, onChange }: { frame: Frame; event: EventItem; onChange: () => void }) {
   useKeepAwake();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -114,8 +193,8 @@ function Scan({ frame }: { frame: Frame }) {
     busy.current = true;
     setChecking(true);
     try {
-      const answer = await verify({ qr: code });
-      say(answer.valid ? { kind: "ok", event: answer.ticket?.event_id?.title, seat: answer.ticket?.seat_id?.number } : { kind: ANSWERS[answer.message] ?? "unknown" });
+      const answer = await verify({ qr: code, event_id: event._id });
+      say({ kind: answer.valid ? "ok" : (ANSWERS[answer.message] ?? "unknown"), ticket: answer.ticket });
     } catch (error) {
       say({ kind: /forbidden|unauthorized/i.test(String(error)) ? "forbidden" : "failed" });
     }
@@ -155,6 +234,14 @@ function Scan({ frame }: { frame: Frame }) {
         )}
       </View>
 
+      <View style={[styles.post, { bottom: Math.max(insets.bottom, 14) }]}>
+        <DateLeaf date={event.date} category={event.category} size={44} />
+        <Txt weight="semi" numberOfLines={2} style={{ flex: 1 }}>
+          {event.title}
+        </Txt>
+        <Button small kind="quiet" label={t("scanner.change")} onPress={() => !checking && onChange()} />
+      </View>
+
       {verdict && <Answer verdict={verdict} width={width} bottom={insets.bottom} top={insets.top} onNext={next} />}
     </Screen>
   );
@@ -163,13 +250,17 @@ function Scan({ frame }: { frame: Frame }) {
 /** One colour, one word. It has to be understood from two metres away, by someone who is talking to the next guest. */
 function Answer({ verdict, width, top, bottom, onNext }: { verdict: Verdict; width: number; top: number; bottom: number; onNext: () => void }) {
   const { t } = useTranslation();
-  const { kind, event, seat } = verdict;
+  const { kind, ticket } = verdict;
+  const [event, seat] = [ticket?.event_id, ticket?.seat_id?.number];
+  // Whoever has a ticket for tonight wants to know where to go. Whoever has not, when to come back.
+  const about = kind === "other" ? event?.title : (ticket?.kind ?? event?.title);
   const paper = PAPER[kind];
   const block = width - GUTTER * 2;
   const words: Record<Kind, [title: string, text: string]> = {
     ok: [t("scanner.ok"), t("scanner.okText")],
     used: [t("scanner.used"), t("scanner.usedText")],
     refunded: [t("scanner.refunded"), t("scanner.refundedText")],
+    other: [t("scanner.other"), t("scanner.otherText")],
     unknown: [t("scanner.unknown"), t("scanner.unknownText")],
     failed: [t("scanner.failed"), t("scanner.failedText")],
     forbidden: [t("scanner.failed"), t("scanner.forbiddenText")],
@@ -193,12 +284,15 @@ function Answer({ verdict, width, top, bottom, onNext }: { verdict: Verdict; wid
             <Txt size="title" weight="semi">
               {text}
             </Txt>
-            {event && (
+            {about && (
               <View style={styles.guest}>
-                <Txt size="lead" weight="bold" numberOfLines={3} style={{ flex: 1 }}>
-                  {event}
-                </Txt>
-                {seat !== undefined && (
+                <View style={{ flex: 1 }}>
+                  <Txt size="lead" weight="bold" numberOfLines={3}>
+                    {about}
+                  </Txt>
+                  {kind === "other" && event && <Txt weight="medium">{`${longDay(event.date)}, ${time(event.date)}`}</Txt>}
+                </View>
+                {kind !== "other" && seat !== undefined && (
                   <View style={{ alignItems: "flex-end", gap: 7 }}>
                     <Txt size="caption" weight="semi">
                       {t("wallet.seat", { count: 1 })}
@@ -236,6 +330,9 @@ const corners = (x: number, y: number, s: number) => {
 const styles = StyleSheet.create({
   wait: { position: "absolute", alignItems: "center", justifyContent: "center" },
   words: { position: "absolute", left: 32, right: 32, gap: 4 },
+  centre: { flex: 1, alignItems: "center", justifyContent: "center" },
+  choice: { paddingHorizontal: GUTTER, paddingTop: 10, gap: 12 },
+  post: { position: "absolute", left: 14, right: 14, flexDirection: "row", alignItems: "center", gap: 14, padding: 10, paddingLeft: 12, borderRadius: radius.panel, borderCurve: "continuous", backgroundColor: house.panel },
   answer: { flex: 1, paddingHorizontal: GUTTER },
   message: { flex: 1, justifyContent: "center", gap: 18 },
   guest: { flexDirection: "row", alignItems: "flex-end", gap: 16, borderTopWidth: 2, borderTopColor: INK, paddingTop: 14, marginTop: 4 },

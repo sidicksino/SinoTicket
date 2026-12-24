@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
-import { randomHex } from "./lib";
+import { randomHex, userByEmail } from "./lib";
 
 const DAY = 24 * 60 * 60 * 1000;
 const SEATS_PER_SECTION = 40;
@@ -145,11 +145,8 @@ export const run = internalMutation({
       for (const doc of await ctx.db.query(table).collect()) await ctx.db.delete(doc._id);
     }
 
-    const email = (admin_email ?? "admin@sinoticket.com").trim().toLowerCase();
-    let admin = await ctx.db
-      .query("users")
-      .withIndex("by_email", (q) => q.eq("email", email))
-      .first();
+    const email = admin_email ?? "admin@sinoticket.com";
+    let admin = await userByEmail(ctx, email);
     if (!admin) {
       if (admin_email) throw new Error(`No user with email ${admin_email}. Sign in once first.`);
       const id = await ctx.db.insert("users", {

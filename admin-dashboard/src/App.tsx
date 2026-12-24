@@ -116,7 +116,7 @@ function Confirmed({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isAuthenticated || !id) return;
-    store({ name: user?.fullName ?? undefined, email: user?.primaryEmailAddress?.emailAddress, profile_photo: user?.imageUrl })
+    store({ name: user?.fullName || user?.primaryEmailAddress?.emailAddress.split("@")[0], profile_photo: user?.imageUrl })
       .then(() => setSynced(true))
       .catch((error: unknown) => console.error("User sync failed", error));
     // Once per person: the rest of the profile does not decide who may come in.

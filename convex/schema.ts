@@ -29,7 +29,7 @@ export const paymentMethod = v.union(
 export default defineSchema({
   users: defineTable({
     user_id: v.string(), // Clerk user id
-    email: v.string(),
+    email: v.string(), // empty until Clerk has confirmed that it is theirs
     name: v.string(),
     profile_photo: v.optional(v.union(v.string(), v.null())),
     phone_number: v.optional(v.union(v.string(), v.null())),
@@ -104,6 +104,7 @@ export default defineSchema({
     user_id: v.id("users"),
     event_id: v.id("events"),
     seat_id: v.id("seats"),
+    category_id: v.optional(v.string()), // the kind of ticket; missing on holds from before it was kept
     expires_at: v.number(),
     status: v.union(
       v.literal("Active"),
@@ -112,6 +113,7 @@ export default defineSchema({
     ),
   })
     .index("by_event_seat", ["event_id", "seat_id"])
+    .index("by_event_category", ["event_id", "category_id", "status", "expires_at"])
     .index("by_user_status", ["user_id", "status"]),
 
   tickets: defineTable({

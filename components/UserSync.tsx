@@ -25,8 +25,8 @@ export default function UserSync() {
     if (!isAuthenticated || !user || syncedFor.current === user.id) return;
     syncedFor.current = user.id;
     store({
-      name: user.fullName ?? undefined,
-      email: user.primaryEmailAddress?.emailAddress,
+      // Who signs up with an address only has no name yet. The address itself is not sent: Clerk tells the server.
+      name: user.fullName || user.primaryEmailAddress?.emailAddress.split("@")[0],
       profile_photo: user.imageUrl,
     }).catch((err) => {
       syncedFor.current = null;

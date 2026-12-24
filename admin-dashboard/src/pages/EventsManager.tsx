@@ -213,9 +213,8 @@ export default function EventsManager({ editing }: { editing?: boolean }) {
           />
         ))}
       {doomed && (
-        <Confirm title={t.events.deleteTitle} action={t.events.deleteAction} busy={busy} problem={problem} onConfirm={remove} onClose={() => !busy && setDoomed(null)}>
+        <Confirm title={t.events.deleteTitle} action={t.events.deleteAction} stays={sold(doomed) > 0 && t.sold.event} busy={busy} problem={problem} onConfirm={remove} onClose={() => !busy && setDoomed(null)}>
           <p>{t.events.deleteText(doomed.title)}</p>
-          {sold(doomed) > 0 && <p className="font-semibold">{t.events.deleteSold(sold(doomed))}</p>}
         </Confirm>
       )}
     </>

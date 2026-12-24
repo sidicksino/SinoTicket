@@ -1,7 +1,8 @@
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { fail, iso, paginate, randomHex, requireAdmin, stamp } from "./lib";
+import { OVER_MS, SOLD } from "./rules";
 import { eventCategory, eventStatus } from "./schema";
 
 const lineup = v.array(v.object({ name: v.string(), time: v.string() }));
@@ -23,18 +24,37 @@ function parseDate(date: string) {
   return ms;
 }
 
+/**
+ * The kinds of ticket as they are saved. What has been sold stays true: a kind with sales cannot
+ * disappear, have fewer tickets than people have bought, or move to other seats while its own section
+ * is still `standing`.
+ */
 function buildCategories(
   input: CategoryInput[],
   existing: Doc<"events">["ticket_categories"] = [],
+  standing: Set<Id<"sections">> = new Set(),
 ) {
-  return input.map((cat) => {
-    if (cat.price < 0) fail("Invalid ticket data");
+  const named = new Set(input.map((cat) => cat.category_id));
+  const kept = new Set<string>();
+  const categories = input.map((cat) => {
+    if (!(cat.price >= 0)) fail("Invalid ticket data");
     if (!Number.isInteger(cat.quantity) || cat.quantity <= 0) fail("Invalid ticket data");
-    const previous = existing.find(
-      (e) => (cat.category_id && e.category_id === cat.category_id) || e.name === cat.name,
+    // Known by its id, even under a new name. By its name only when nobody asked for it by id.
+    const previous = existing.find((e) =>
+      cat.category_id
+        ? e.category_id === cat.category_id
+        : e.name === cat.name && !named.has(e.category_id),
     );
+    if (previous) {
+      if (kept.has(previous.category_id)) fail("Invalid ticket data");
+      kept.add(previous.category_id);
+      if (cat.quantity < previous.sold) fail(SOLD.fewer);
+      const from = previous.section_id;
+      const moves = from && from !== cat.section_id && standing.has(from);
+      if (moves && previous.sold > 0) fail(SOLD.place);
+    }
     return {
-      category_id: previous?.category_id ?? cat.category_id ?? randomHex(24),
+      category_id: previous?.category_id ?? randomHex(24),
       name: cat.name,
       price: cat.price,
       quantity: cat.quantity,
@@ -42,6 +62,8 @@ function buildCategories(
       ...(cat.section_id ? { section_id: cat.section_id } : {}),
     };
   });
+  if (existing.some((e) => e.sold > 0 && !kept.has(e.category_id))) fail(SOLD.kind);
+  return categories;
 }
 
 /** Event as the UIs expect it: ISO date, live status, venue embedded. Everybody can read it, so no name or e-mail of its organiser. */
@@ -97,6 +119,21 @@ export const list = query({
 
     const { items, ...meta } = paginate(events, args.page, args.limit, 10);
     return { ...meta, events: await Promise.all(items.map((e) => shape(ctx, e))) };
+  },
+});
+
+/**
+ * What a scanner can be set to: every event that is coming, and those of the last days. A festival
+ * goes on after its first day, and people still arrive.
+ */
+export const door = query({
+  args: {},
+  handler: async (ctx) => {
+    const events = await ctx.db
+      .query("events")
+      .withIndex("by_date", (q) => q.gt("date", Date.now() - OVER_MS))
+      .collect();
+    return { events: await Promise.all(events.map((e) => shape(ctx, e))) };
   },
 });
 
@@ -166,12 +203,22 @@ export const update = mutation({
     if (rest.description !== undefined && rest.description.trim().length < 10)
       fail("Description must be at least 10 characters long");
     if (rest.venue_id && !(await ctx.db.get(rest.venue_id))) fail("Venue not found");
+    // The seats people bought are at this venue. Only what no longer exists can be replaced.
+    const placed = !!event.venue_id && !!(await ctx.db.get(event.venue_id));
+    const moves = rest.venue_id !== undefined && rest.venue_id !== event.venue_id;
+    if (placed && moves && event.ticket_categories.some((k) => k.sold > 0)) {
+      fail(SOLD.place);
+    }
+    const standing = new Set<Id<"sections">>();
+    for (const { section_id } of placed ? event.ticket_categories : []) {
+      if (section_id && (await ctx.db.get(section_id))) standing.add(section_id);
+    }
 
     await ctx.db.patch(id, {
       ...rest,
       ...(date !== undefined ? { date: parseDate(date) } : {}),
       ...(ticket_categories !== undefined
-        ? { ticket_categories: buildCategories(ticket_categories, event.ticket_categories) }
+        ? { ticket_categories: buildCategories(ticket_categories, event.ticket_categories, standing) }
         : {}),
     });
     return { event: await shape(ctx, (await ctx.db.get(id))!) };
@@ -183,6 +230,20 @@ export const remove = mutation({
   handler: async (ctx, { id }) => {
     await requireAdmin(ctx);
     if (!(await ctx.db.get(id))) fail("Event not found");
+    const ticket = await ctx.db
+      .query("tickets")
+      .withIndex("by_event_seat", (q) => q.eq("event_id", id))
+      .first();
+    if (ticket) fail(SOLD.event);
+
+    // Nobody can pay for it any more, so nobody goes on holding a seat.
+    const holds = await ctx.db
+      .query("reservations")
+      .withIndex("by_event_seat", (q) => q.eq("event_id", id))
+      .collect();
+    for (const hold of holds) {
+      if (hold.status === "Active") await ctx.db.patch(hold._id, { status: "Expired" });
+    }
     await ctx.db.delete(id);
     return { message: "Event deleted successfully" };
   },

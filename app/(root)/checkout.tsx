@@ -11,6 +11,7 @@ import { Txt } from "@/components/ui/Txt";
 import { useTheme } from "@/context/ThemeContext";
 import { useEvent } from "@/hooks/useEvent";
 import { useOnline } from "@/context/OnlineContext";
+import { refusalOf } from "@/convex/rules";
 import { api, useApiMutation } from "@/lib/convex";
 import type { EventItem } from "@/lib/events";
 import { clock, longDay, posterDay, shortMoney, time } from "@/lib/format";
@@ -28,6 +29,9 @@ const METHODS: { id: Method; icon: IconName }[] = [
   { id: "MobileMoney", icon: "mobile" },
   { id: "Card", icon: "card" },
 ];
+
+/** Why these seats can't be paid for any more: the time ran out, the sale ended, or the tickets are gone. */
+type End = "expired" | "closed" | "gone";
 
 /** Milliseconds until then, counted down once a second. */
 function useCountdown(until: number) {
@@ -83,10 +87,12 @@ function Payment({ event, kindId, kindName, price, reservations, seats, until }:
   const [busy, setBusy] = useState(false);
   /** Each seat is its own payment. Those that went through are not sent again. */
   const [paid, setPaid] = useState<string[]>([]);
-  const [problem, setProblem] = useState<"failed" | "expired" | null>(null);
+  const [problem, setProblem] = useState<"failed" | End | null>(null);
 
   const count = reservations.length;
-  const expired = problem === "expired" || (left === 0 && !busy);
+  // Seats are held until the event starts at the latest: then it is not the time that ran out, but the sale.
+  const late: End = until >= Date.parse(event.date) ? "closed" : "expired";
+  const end: End | null = problem === "expired" || (left === 0 && !busy && problem !== "closed" && problem !== "gone") ? late : problem === "failed" ? null : problem;
   const paper = paperOf(event.category);
 
   const pay = async () => {
@@ -105,7 +111,8 @@ function Payment({ event, kindId, kindName, price, reservations, seats, until }:
     } catch (e) {
       wrong();
       setBusy(false);
-      setProblem(/expired/i.test((e as Error).message) ? "expired" : "failed");
+      const why = refusalOf((e as Error).message);
+      setProblem(!why ? "failed" : why === "expired" || why === "closed" ? why : "gone");
     }
   };
 
@@ -113,14 +120,14 @@ function Payment({ event, kindId, kindName, price, reservations, seats, until }:
     <Screen>
       <TopBar title={t("checkout.title")} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.page}>
-        <Order event={event} kindName={kindName} price={price} count={count} seats={seats} left={expired ? 0 : left} />
+        <Order event={event} kindName={kindName} price={price} count={count} seats={seats} left={left} end={end} />
 
-        {expired ? (
+        {end ? (
           <View style={{ gap: 6 }}>
             <Txt size="title" weight="bold" accessibilityRole="header">
-              {t("checkout.expiredTitle")}
+              {t(`checkout.${end}Title`)}
             </Txt>
-            <Txt tone="soft">{paid.length ? t("checkout.expiredPartly", { count: paid.length }) : t("checkout.expiredText", { count })}</Txt>
+            <Txt tone="soft">{paid.length ? t(end === "expired" ? "checkout.expiredPartly" : "checkout.endPartly", { count: paid.length }) : t(`checkout.${end}Text`, { count })}</Txt>
           </View>
         ) : (
           <>
@@ -176,10 +183,10 @@ function Payment({ event, kindId, kindName, price, reservations, seats, until }:
       </ScrollView>
 
       <View style={[styles.pay, { paddingBottom: Math.max(insets.bottom, 14), borderTopColor: c.line }]}>
-        {expired ? (
+        {end ? (
           <Button
-            label={paid.length ? t("success.see", { count: paid.length }) : t("checkout.expiredAction")}
-            onPress={() => (paid.length ? router.dismissTo("/ticket") : router.back())}
+            label={paid.length ? t("success.see", { count: paid.length }) : end === "closed" ? t("checkout.closedAction") : t("checkout.expiredAction")}
+            onPress={() => (paid.length ? router.dismissTo("/ticket") : end === "closed" ? router.dismissTo({ pathname: "/event/[id]", params: { id: event._id } }) : router.back())}
           />
         ) : (
           <TicketButton
@@ -203,13 +210,14 @@ const STUB = 74;
 const DATES = 52;
 
 /** What is being bought, on the paper of the event. The clock runs on the stub. */
-function Order({ event, kindName, price, count, seats, left }: { event: EventItem; kindName: string; price: number; count: number; seats: string; left: number }) {
+function Order({ event, kindName, price, count, seats, left, end }: { event: EventItem; kindName: string; price: number; count: number; seats: string; left: number; end: End | null }) {
   const { t } = useTranslation();
   const width = useWindowDimensions().width - GUTTER * 2;
   const block = width - PAD * 2;
   const title = { maxHeight: 112, maxLines: 3 };
   const height = PAD + 4 + layoutPoster(event.title, block, title).height + 16 + DATES + 14 + 23 * 2 + 18 + STUB;
-  const hurry = left > 0 && left < 120_000;
+  const hurry = !end && left < 120_000;
+  const state = end ? t(`checkout.${end}Title`) : t("checkout.held", { count });
 
   return (
     <TicketSheet
@@ -218,12 +226,12 @@ function Order({ event, kindName, price, count, seats, left }: { event: EventIte
       stub={STUB}
       paper={paperOf(event.category)}
       foot={
-        <View accessible accessibilityLabel={left ? `${t("checkout.held", { count })} ${clock(left)}` : t("checkout.expiredTitle")} style={styles.stub}>
+        <View accessible accessibilityLabel={end ? state : `${state} ${clock(left)}`} style={styles.stub}>
           <Txt weight={hurry ? "bold" : "semi"} maxFontSizeMultiplier={1.1} style={{ flex: 1 }}>
-            {left ? t("checkout.held", { count }) : t("checkout.expiredTitle")}
+            {state}
           </Txt>
           <PosterText cap={27} cut={95}>
-            {clock(left)}
+            {clock(end ? 0 : left)}
           </PosterText>
         </View>
       }

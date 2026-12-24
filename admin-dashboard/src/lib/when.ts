@@ -2,6 +2,7 @@ import { useTranslation, type Texts } from "../i18n";
 import { isOn } from "./events";
 import { daysUntil } from "./format";
 import { NO_ANSWER } from "./api";
+import { SOLD } from "./refusals";
 
 /** How far away a day is: "Tomorrow", "In 4 days". */
 export function distance(days: number, t: Texts) {
@@ -17,4 +18,8 @@ export function useWhen() {
 }
 
 /** What to show when saving did not work. */
-export const reason = (message: string | undefined, t: Texts) => (!message || message === NO_ANSWER ? t.common.noConnection : message);
+export function reason(message: string | undefined, t: Texts) {
+  if (!message || message === NO_ANSWER) return t.common.noConnection;
+  const why = (Object.keys(SOLD) as (keyof typeof SOLD)[]).find((key) => SOLD[key] === message);
+  return why ? t.sold[why] : message;
+}

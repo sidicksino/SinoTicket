@@ -92,9 +92,23 @@ export function Dialog({ title, width = 460, foot, onSubmit, children, ...shell 
   );
 }
 
-/** Before something that cannot be undone: what exactly will be gone. */
-export function Confirm({ title, children, action, busy, problem, onConfirm, onClose }: { title: string; children: ReactNode; action: string; busy?: boolean; problem?: string | null; onConfirm: () => void; onClose: () => void }) {
+/** Before something that cannot be undone: what exactly will be gone. Or, when it has to stay, why. */
+export function Confirm({ title, children, action, stays, busy, problem, onConfirm, onClose }: { title: string; children: ReactNode; action: string; stays?: string | false; busy?: boolean; problem?: string | null; onConfirm: () => void; onClose: () => void }) {
   const { t } = useTranslation();
+  if (stays)
+    return (
+      <Dialog
+        title={t.sold.title}
+        onClose={onClose}
+        foot={
+          <Button onClick={onClose} autoFocus>
+            {t.common.close}
+          </Button>
+        }
+      >
+        <p>{stays}</p>
+      </Dialog>
+    );
   return (
     <Dialog
       title={title}

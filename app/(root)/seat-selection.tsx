@@ -11,7 +11,9 @@ import { TicketButton } from "@/components/ui/TicketButton";
 import { Txt } from "@/components/ui/Txt";
 import { useEvent } from "@/hooks/useEvent";
 import { useOnline } from "@/context/OnlineContext";
+import { MOST_SEATS, refusalOf } from "@/convex/rules";
 import { api, useApiMutation, useLiveQuery } from "@/lib/convex";
+import { seatsLeft } from "@/lib/events";
 import { seatList, shortMoney } from "@/lib/format";
 import { tick, wrong } from "@/lib/haptics";
 import { GUTTER, INK, house, paperOf, papers, type Paper } from "@/theme/tokens";
@@ -22,11 +24,13 @@ import { FlatList, ScrollView, StyleSheet, View, useWindowDimensions } from "rea
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const MOST = 10;
 /** Seats shown at a time. A stand in a stadium has thousands. */
 const BLOCK = 400;
 /** Letters that fit beside the price. A longer list of seats is given as their number. */
 const LONG = 18;
+
+/** Several seats can be refused for several reasons. The first of these is the one worth telling. */
+const WORST = ["closed", "taken", "tooMany", "soldOut", "notOnSale"] as const;
 
 type Notice = { icon: IconName; text: string };
 
@@ -47,14 +51,14 @@ export default function SeatSelection() {
   return (
     <Screen house>
       <TopBar title={kind.name} />
-      <Room eventId={event._id} title={event.title} paper={paperOf(event.category)} kindId={kind.category_id} sectionId={kind.section_id} price={kind.price} />
+      <Room eventId={event._id} title={event.title} paper={paperOf(event.category)} kindId={kind.category_id} sectionId={kind.section_id} price={kind.price} left={seatsLeft(kind)} />
     </Screen>
   );
 }
 
-type RoomProps = { eventId: string; title: string; paper: Paper; kindId: string; sectionId: string; price: number };
+type RoomProps = { eventId: string; title: string; paper: Paper; kindId: string; sectionId: string; price: number; left: number };
 
-function Room({ eventId, title, paper, kindId, sectionId, price }: RoomProps) {
+function Room({ eventId, title, paper, kindId, sectionId, price, left }: RoomProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -77,11 +81,10 @@ function Room({ eventId, title, paper, kindId, sectionId, price }: RoomProps) {
 
   const seats = data?.seats ?? [];
   const status = new Map(seats.map((s) => [s._id as string, s.status]));
-  const holds = new Map(
-    (cart?.reservations ?? [])
-      .filter((r) => r.event_id?._id === eventId && r.seat_id?.section_id === sectionId && !released.includes(r.seat_id._id))
-      .map((r) => [r.seat_id!._id as string, r]),
-  );
+  const kept = (cart?.reservations ?? []).filter((r) => r.event_id?._id === eventId && !released.includes(r.seat_id?._id ?? ""));
+  const holds = new Map(kept.filter((r) => r.seat_id?.section_id === sectionId).map((r) => [r.seat_id!._id as string, r]));
+  // The limit is for the whole event, so seats you hold in another section count too.
+  const most = Math.min(MOST_SEATS - (kept.length - holds.size), left);
 
   // A seat you had tapped may be gone the next moment. You are told, and it leaves your choice.
   const taken = Object.keys(picked).filter((id) => !holds.has(id) && !busy && status.has(id) && status.get(id) !== "available");
@@ -119,10 +122,10 @@ function Room({ eventId, title, paper, kindId, sectionId, price }: RoomProps) {
     }
     const number = seats.find((s) => s._id === id)?.number;
     if (number === undefined) return;
-    if (list.length >= MOST) {
+    if (list.length >= most) {
       wrong();
       setPicked(rest);
-      setNotice({ icon: "info", text: t("seats.limitText") });
+      setNotice({ icon: "info", text: most < left ? t("seats.tooMany", { most: MOST_SEATS }) : left ? t("seats.few", { count: left }) : t("seats.soldOut") });
       return;
     }
     tick();
@@ -138,20 +141,20 @@ function Room({ eventId, title, paper, kindId, sectionId, price }: RoomProps) {
   const hold = async () => {
     setBusy(true);
     setNotice(null);
-    const results = await Promise.allSettled(list.map(([id]) => reserve({ event_id: eventId as any, seat_id: id as any })));
+    const results = await Promise.allSettled(list.map(([id]) => reserve({ event_id: eventId as any, seat_id: id as any, category_id: kindId })));
     setBusy(false);
-    const gone = list.filter((_, i) => {
-      const r = results[i];
-      return r.status === "rejected" && /not available/i.test(String(r.reason?.message));
-    });
-    if (gone.length) {
+    const refusals = results.map((r) => (r.status === "rejected" ? refusalOf(r.reason?.message) : undefined));
+    const why = WORST.find((w) => refusals.includes(w));
+    if (why) {
       wrong();
-      setPicked((p) => Object.fromEntries(Object.entries(p).filter(([id]) => !gone.some(([g]) => g === id))));
-      setNotice({ icon: "alert", text: t("seats.gone", { count: gone.length, numbers: seatList(gone.map(([, n]) => n)) }) });
+      const refused = list.filter((_, i) => refusals[i]).map(([id]) => id);
+      setPicked((p) => Object.fromEntries(Object.entries(p).filter(([id]) => !refused.includes(id))));
+      const gone = list.filter((_, i) => refusals[i] === "taken").map(([, n]) => n);
+      setNotice({ icon: "alert", text: why === "taken" ? t("seats.gone", { count: gone.length, numbers: seatList(gone) }) : t(`seats.${why}`, { most: MOST_SEATS }) });
       return;
     }
-    const kept = results.flatMap((r) => (r.status === "fulfilled" ? [r.value.reservation] : []));
-    if (kept.length < list.length) {
+    const held = results.flatMap((r) => (r.status === "fulfilled" ? [r.value.reservation] : []));
+    if (held.length < list.length) {
       wrong();
       setNotice({ icon: "alert", text: t("seats.failedText", { count: list.length }) });
       return;
@@ -161,9 +164,9 @@ function Room({ eventId, title, paper, kindId, sectionId, price }: RoomProps) {
       params: {
         event_id: eventId,
         category_id: kindId,
-        reservation_ids: JSON.stringify(kept.map((r) => r._id)),
+        reservation_ids: JSON.stringify(held.map((r) => r._id)),
         seat_numbers: numbers,
-        expires_at: kept.map((r) => r.expires_at).sort()[0],
+        expires_at: held.map((r) => r.expires_at).sort()[0],
       },
     });
   };

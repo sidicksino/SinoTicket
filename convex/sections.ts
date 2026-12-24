@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
-import { fail, requireVenueOwner, stamp } from "./lib";
+import { fail, keepSoldSeats, requireVenueOwner, stamp } from "./lib";
 
 export const list = query({
   args: {
@@ -118,15 +118,14 @@ export const update = mutation({
   },
 });
 
-async function deleteTree(ctx: MutationCtx, sectionId: Id<"sections">) {
+/** A section and everything below it. */
+async function treeOf(ctx: MutationCtx, sectionId: Id<"sections">): Promise<Id<"sections">[]> {
   const children = await ctx.db
     .query("sections")
     .withIndex("by_parent", (q) => q.eq("parent_section_id", sectionId))
     .collect();
-  for (const child of children) await deleteTree(ctx, child._id);
-  await ctx.db.delete(sectionId);
-  // Seats can number in the tens of thousands, so they are purged in batches.
-  await ctx.scheduler.runAfter(0, internal.seats.purgeSection, { section_id: sectionId });
+  const below = await Promise.all(children.map((child) => treeOf(ctx, child._id)));
+  return [sectionId, ...below.flat()];
 }
 
 /** Deletes a section, its sub-sections, and (in the background) their seats. */
@@ -136,7 +135,13 @@ export const remove = mutation({
     const section = await ctx.db.get(id);
     if (!section) fail("Section not found");
     await requireVenueOwner(ctx, section.venue_id);
-    await deleteTree(ctx, id);
+    const tree = await treeOf(ctx, id);
+    await keepSoldSeats(ctx, section.venue_id, tree);
+    for (const section_id of tree) {
+      await ctx.db.delete(section_id);
+      // Seats can number in the tens of thousands, so they are purged in batches.
+      await ctx.scheduler.runAfter(0, internal.seats.purgeSection, { section_id });
+    }
     return { message: "Section and all its sub-elements deleted successfully" };
   },
 });

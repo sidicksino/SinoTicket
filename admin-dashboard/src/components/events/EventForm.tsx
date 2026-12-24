@@ -54,6 +54,9 @@ export function EventForm({ event, venues, sections, part: first = "event", onCl
   const close = () => (busy ? undefined : changed ? setLeaving(true) : onClose());
 
   const own = sections.filter((s) => s.venue_id?._id === draft.venue);
+  // People have bought seats: where those are cannot change any more, unless that place no longer exists.
+  const venueStays = !!event?.venue_id && event.ticket_categories.some((k) => k.sold > 0);
+  const stays = venueStays ? event.ticket_categories.filter((k) => k.sold > 0 && sections.some((s) => s._id === k.section_id)).map((k) => k.category_id) : [];
   const prices = draft.tickets.filter((k) => k.price.trim() !== "" && Number(k.price) >= 0).map((k) => Number(k.price));
 
   const save = async () => {
@@ -114,8 +117,8 @@ export function EventForm({ event, venues, sections, part: first = "event", onCl
 
           <div className="flex min-h-0 flex-1">
             <div className="min-w-0 flex-1 overflow-y-auto px-5 pt-1 pb-6 sm:px-7">
-              {part === "event" && <EventPart draft={draft} set={set} problems={problems.event} venues={venues} sections={sections} picture={picture ?? draft.image} setFile={setFile} />}
-              {part === "tickets" && <TicketsPart draft={draft} problems={problems} sections={own} set={(tickets) => (set({ tickets }), setProblems((p) => ({ ...p, noTickets: undefined })))} clear={(key) => setProblems((p) => ({ ...p, tickets: Object.fromEntries(Object.entries(p.tickets).filter(([k]) => k !== key)) }))} />}
+              {part === "event" && <EventPart draft={draft} set={set} problems={problems.event} venues={venues} sections={sections} stays={venueStays} picture={picture ?? draft.image} setFile={setFile} />}
+              {part === "tickets" && <TicketsPart draft={draft} problems={problems} sections={own} stays={stays} set={(tickets) => (set({ tickets }), setProblems((p) => ({ ...p, noTickets: undefined })))} clear={(key) => setProblems((p) => ({ ...p, tickets: Object.fromEntries(Object.entries(p.tickets).filter(([k]) => k !== key)) }))} />}
               {part === "lineup" && <LineupPart acts={draft.acts} problems={problems.acts} set={(acts) => (set({ acts }), setProblems((p) => ({ ...p, acts: {} })))} />}
             </div>
             <aside className="hidden w-[300px] shrink-0 pr-7 pb-6 min-[60rem]:block">
@@ -181,7 +184,7 @@ async function upload(file: File): Promise<string | null> {
   }
 }
 
-function EventPart({ draft, set, problems, venues, sections, picture, setFile }: { draft: Draft; set: (patch: Partial<Draft>) => void; problems: Problems["event"]; venues: Venue[]; sections: Section[]; picture: string | null; setFile: (file: File | null) => void }) {
+function EventPart({ draft, set, problems, venues, sections, stays, picture, setFile }: { draft: Draft; set: (patch: Partial<Draft>) => void; problems: Problems["event"]; venues: Venue[]; sections: Section[]; stays: boolean; picture: string | null; setFile: (file: File | null) => void }) {
   const { t } = useTranslation();
   const chooser = useRef<HTMLInputElement>(null);
   const [wrong, setWrong] = useState<string | null>(null);
@@ -222,7 +225,7 @@ function EventPart({ draft, set, problems, venues, sections, picture, setFile }:
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-[1fr_0.8fr_1.6fr]">
         <Input label={t.form.day} type="date" value={draft.day} onChange={(e) => set({ day: e.target.value })} error={problems.day} />
         <Input label={t.form.time} type="time" value={draft.time} onChange={(e) => set({ time: e.target.value })} error={problems.time} hint={t.form.timeHint} />
-        <Select label={t.form.venue} value={draft.venue} onChange={(e) => move(e.target.value)} error={problems.venue} className="max-sm:col-span-2">
+        <Select label={t.form.venue} value={draft.venue} onChange={(e) => move(e.target.value)} disabled={stays} hint={stays ? t.form.venueStays : undefined} error={problems.venue} className="max-sm:col-span-2">
           <option value="" disabled>
             {t.form.chooseVenue}
           </option>
@@ -276,7 +279,7 @@ function EventPart({ draft, set, problems, venues, sections, picture, setFile }:
 
 const line = "grid items-start gap-2 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1.25fr)_132px_84px_38px]";
 
-function TicketsPart({ draft, problems, sections, set, clear }: { draft: Draft; problems: Problems; sections: Section[]; set: (tickets: DraftTicket[]) => void; clear: (key: string) => void }) {
+function TicketsPart({ draft, problems, sections, stays, set, clear }: { draft: Draft; problems: Problems; sections: Section[]; stays: string[]; set: (tickets: DraftTicket[]) => void; clear: (key: string) => void }) {
   const { t } = useTranslation();
   const change = (key: string, patch: Partial<DraftTicket>) => {
     clear(key);
@@ -296,7 +299,9 @@ function TicketsPart({ draft, problems, sections, set, clear }: { draft: Draft; 
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-soft">{t.form.ticketsHint}</p>
+      <p className="text-soft">
+        {t.form.ticketsHint} {draft.tickets.some((k) => k.sold > 0) && t.form.kindStays}
+      </p>
       {!draft.venue ? (
         <Note tone="warn">{t.form.chooseVenueFirst}</Note>
       ) : (
@@ -319,9 +324,10 @@ function TicketsPart({ draft, problems, sections, set, clear }: { draft: Draft; 
         <ul className="flex flex-col gap-2.5">
           {draft.tickets.map((ticket) => {
             const wrong = problems.tickets[ticket.key] ?? {};
+            const fixed = stays.includes(ticket.key);
             return (
               <li key={ticket.key} className={cn(line, "max-sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_38px] max-sm:border-t max-sm:border-line max-sm:pt-3 max-sm:first:border-0 max-sm:first:pt-0")}>
-                <Select bare label={t.form.section} value={ticket.section} onChange={(e) => choose(ticket, e.target.value)} disabled={!sections.length} error={wrong.section} hint={!ticket.section && sections.length ? t.events.noSection : undefined} className="max-sm:col-span-2">
+                <Select bare label={t.form.section} value={ticket.section} onChange={(e) => choose(ticket, e.target.value)} disabled={!sections.length || fixed} error={wrong.section} hint={ticket.sold ? t.form.soldOf(ticket.sold) : !ticket.section && sections.length ? t.events.noSection : undefined} className="max-sm:col-span-2">
                   <option value="">{t.form.chooseSection}</option>
                   {sections.map((s) => (
                     <option key={s._id} value={s._id}>
@@ -333,7 +339,7 @@ function TicketsPart({ draft, problems, sections, set, clear }: { draft: Draft; 
                 <Input bare label={t.form.name} placeholder={t.form.name} value={ticket.name} onChange={(e) => change(ticket.key, { name: e.target.value })} error={wrong.name} className="max-sm:col-span-3 max-sm:row-start-2" />
                 <Input bare label={t.form.price} placeholder="0" type="number" min={0} inputMode="numeric" suffix="FCFA" value={ticket.price} onChange={(e) => change(ticket.key, { price: e.target.value })} error={wrong.price} className="max-sm:row-start-3" />
                 <Input bare label={t.form.count} placeholder={t.form.count} type="number" min={1} inputMode="numeric" value={ticket.quantity} readOnly={!!ticket.section} onChange={(e) => change(ticket.key, { quantity: e.target.value })} error={wrong.quantity} className={cn("max-sm:col-span-2 max-sm:row-start-3", ticket.section && "[&_input]:bg-transparent [&_input]:border-line")} />
-                <IconButton icon={Trash2} label={t.form.removeTicket} disabled={draft.tickets.length === 1} onClick={() => set(draft.tickets.filter((k) => k.key !== ticket.key))} className="mt-[3px] max-sm:col-start-3 max-sm:row-start-1" />
+                <IconButton icon={Trash2} label={t.form.removeTicket} disabled={draft.tickets.length === 1 || ticket.sold > 0} onClick={() => set(draft.tickets.filter((k) => k.key !== ticket.key))} className="mt-[3px] max-sm:col-start-3 max-sm:row-start-1" />
               </li>
             );
           })}

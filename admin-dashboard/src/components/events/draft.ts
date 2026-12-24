@@ -69,9 +69,9 @@ export function check(draft: Draft, sections: Section[], t: Texts): Problems {
     const before = draft.tickets.slice(0, i);
     const name = ticket.name.trim();
     if (!name) wrong.name = e.ticketName;
-    // The backend finds a kind again by its name, so two of the same name would share their sales.
+    // Buyers choose by the name.
     else if (before.some((b) => b.name.trim().toLowerCase() === name.toLowerCase())) wrong.name = e.sameName;
-    // At the checkout the first kind with this section wins: a second one would never be sold.
+    // There are as many tickets as seats, so a second kind would count the same seats again.
     if (ticket.section && before.some((b) => b.section === ticket.section)) wrong.section = e.sameSection;
     else if (ticket.section && sections.find((s) => s._id === ticket.section)?.seat_count === 0) wrong.section = e.noSeats;
     if (ticket.price.trim() === "" || !(Number(ticket.price) >= 0)) wrong.price = e.price;

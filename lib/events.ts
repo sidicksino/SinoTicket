@@ -32,6 +32,14 @@ export const hasPassed = (date: string, now = Date.now()) => Date.parse(date) + 
 /** Doors are open, or about to be: the code is what you need now. */
 export const isDoorTime = (date: string, now = Date.now()) => Date.parse(date) - 3 * HOUR < now && !hasPassed(date, now);
 
+/** For someone at a door: what is on now, what is coming, and what began in the last few days, the latest first. */
+export function atDoor(events: EventItem[], now = Date.now()) {
+  const groups: Record<"now" | "soon" | "lately", EventItem[]> = { now: [], soon: [], lately: [] };
+  for (const event of events) groups[isDoorTime(event.date, now) ? "now" : Date.parse(event.date) > now ? "soon" : "lately"].push(event);
+  groups.lately.reverse();
+  return groups;
+}
+
 /** Today, tomorrow, in 8 days. */
 export function whenLabel(date: string, t: TFunction, status?: string) {
   const days = daysUntil(date);

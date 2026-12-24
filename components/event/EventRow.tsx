@@ -1,3 +1,4 @@
+import { Icon } from "@/components/ui/Icon";
 import { PosterText } from "@/components/ui/PosterTitle";
 import { Press } from "@/components/ui/Press";
 import { Txt } from "@/components/ui/Txt";
@@ -22,16 +23,24 @@ export function DateLeaf({ date, category, size = 60 }: { date: string; category
   );
 }
 
+type Props = {
+  event: EventItem;
+  /** Chooses the event instead of opening its page. What it costs does not matter then. */
+  onChoose?: () => void;
+  chosen?: boolean;
+};
+
 /** An event in a list: when, what, where, how much. */
-export function EventRow({ event }: { event: EventItem }) {
+export function EventRow({ event, onChoose, chosen }: Props) {
   const router = useRouter();
   const { t } = useTranslation();
-  const price = priceLabel(event, t);
+  const price = onChoose ? "" : priceLabel(event, t);
   const place = event.venue_id?.name ?? t("when.venueSoon");
   return (
     <Press
       give={0.985}
-      onPress={() => router.push({ pathname: "/event/[id]", params: { id: event._id } })}
+      onPress={onChoose ?? (() => router.push({ pathname: "/event/[id]", params: { id: event._id } }))}
+      accessibilityState={onChoose && { selected: !!chosen }}
       accessibilityLabel={[event.title, longDay(event.date), time(event.date), place, price].filter(Boolean).join(", ")}
       style={styles.row}
     >
@@ -49,6 +58,7 @@ export function EventRow({ event }: { event: EventItem }) {
           </Txt>
         ) : null}
       </View>
+      {chosen && <Icon name="check" size={22} weight={3} />}
     </Press>
   );
 }

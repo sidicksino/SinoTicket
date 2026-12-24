@@ -87,4 +87,6 @@ const saved = await call(convex.mutation(api.venues.add, { name, location, capac
 if (!saved.success) setError(saved.message);
 ```
 
+**What people have bought stays.** The server refuses to delete an event with sold tickets, and the venue, sections or seats they are for. The pages know this beforehand: `<Confirm stays={reason}>` shows why, with only a button to close, and the event form locks the venue and the sections of tickets already sold. The reasons are in `lib/refusals.ts`, a copy of `SOLD` in `convex/rules.ts`, because the dashboard is built without that folder. `npm test` in the project root compares the two and checks that each has a translation.
+
 Event images: `files.generateUploadUrl` → `POST` the file to that URL → `files.getUrl` returns the public image URL. The full list of backend functions is in [ARCHITECTURE.md §5.3](../ARCHITECTURE.md#53-functions).

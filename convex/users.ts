@@ -8,6 +8,7 @@ import {
   query,
 } from "./_generated/server";
 import {
+  cleanEmail,
   fail,
   getCurrentUser,
   isAdminRole,
@@ -17,6 +18,8 @@ import {
   roleOf,
   stamp,
   upsertUser,
+  userByEmail,
+  userBySubject,
 } from "./lib";
 import { claimToken } from "./push";
 
@@ -36,16 +39,16 @@ export const me = query({
 export const store = mutation({
   args: {
     name: v.optional(v.string()),
-    email: v.optional(v.string()),
+    email: v.optional(v.string()), // older apps still send it; it proves nothing, so it is not used
     profile_photo: v.optional(v.union(v.string(), v.null())),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { name, profile_photo }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) fail("Unauthorized");
-    const user = await upsertUser(ctx, identity, args);
-    // Mirror the Clerk role so admin checks work without custom JWT claims.
+    const user = await upsertUser(ctx, identity, { name, profile_photo });
+    // The role and the verified address, for tokens that don't carry them.
     if (process.env.CLERK_SECRET_KEY) {
-      await ctx.scheduler.runAfter(0, internal.users.syncRoleFromClerk, {
+      await ctx.scheduler.runAfter(0, internal.users.syncFromClerk, {
         user_id: identity.subject,
       });
     }
@@ -136,52 +139,69 @@ export const adminCheck = internalQuery({
   },
 });
 
-export const applyRole = internalMutation({
-  args: { user_id: v.string(), role: v.string() },
-  handler: async (ctx, { user_id, role }) => {
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_user_id", (q) => q.eq("user_id", user_id))
-      .unique();
-    if (user && user.role !== role) await ctx.db.patch(user._id, { role });
+/** Keeps what Clerk says about someone: their role, and the address they have proven to be theirs. */
+export const applyClerk = internalMutation({
+  args: { user_id: v.string(), role: v.string(), email: v.optional(v.string()) },
+  handler: async (ctx, { user_id, role, email }) => {
+    const user = await userBySubject(ctx, user_id);
+    if (!user) return;
+    const news = { role, ...(email ? { email, is_verified: true } : {}) };
+    const changed = (Object.keys(news) as (keyof typeof news)[]).some((k) => user[k] !== news[k]);
+    if (changed) await ctx.db.patch(user._id, news);
   },
 });
 
-export const syncRoleFromClerk = internalAction({
+type ClerkUser = {
+  public_metadata?: { role?: unknown };
+  primary_email_address_id?: string | null;
+  email_addresses?: {
+    id: string;
+    email_address: string;
+    verification?: { status?: string } | null;
+  }[];
+};
+
+/** Asks Clerk itself, so nothing here depends on what an app or a token claims. */
+export const syncFromClerk = internalAction({
   args: { user_id: v.string() },
   handler: async (ctx, { user_id }) => {
     const secret = process.env.CLERK_SECRET_KEY;
     if (!secret) return;
-    const res = await fetch(`https://api.clerk.com/v1/users/${user_id}`, {
+    const res = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(user_id)}`, {
       headers: { Authorization: `Bearer ${secret}` },
     });
     if (!res.ok) {
-      console.error("Clerk role sync failed:", res.status);
+      console.error("Clerk sync failed:", res.status);
       return;
     }
-    const clerkUser = await res.json();
-    const role = clerkUser?.public_metadata?.role;
-    await ctx.runMutation(internal.users.applyRole, {
+    const clerkUser = (await res.json()) as ClerkUser;
+    const role = clerkUser.public_metadata?.role;
+    const primary = clerkUser.email_addresses?.find(
+      (a) => a.id === clerkUser.primary_email_address_id,
+    );
+    const email =
+      primary?.verification?.status === "verified" ? cleanEmail(primary.email_address) : "";
+    await ctx.runMutation(internal.users.applyClerk, {
       user_id,
       role: typeof role === "string" && role ? role : "member",
+      ...(email ? { email } : {}),
     });
   },
 });
 
 /**
- * Grant or revoke admin from the CLI / Convex dashboard:
+ * Grant or revoke admin from the CLI / Convex dashboard, by address or by Clerk user id:
  *   npx convex run users:setRole '{"email":"you@example.com","role":"admin"}'
+ *   npx convex run users:setRole '{"user_id":"user_2abc...","role":"admin"}'
  * (If CLERK_SECRET_KEY is set, Clerk's publicMetadata.role wins on next sign-in.)
  */
 export const setRole = internalMutation({
-  args: { email: v.string(), role: v.string() },
-  handler: async (ctx, { email, role }) => {
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_email", (q) => q.eq("email", email.trim().toLowerCase()))
-      .first();
-    if (!user) fail(`No user with email ${email}. They must sign in once first.`);
+  args: { email: v.optional(v.string()), user_id: v.optional(v.string()), role: v.string() },
+  handler: async (ctx, { email, user_id, role }) => {
+    if (!email === !user_id) fail("Say who it is: with an email or a user_id, not both");
+    const user = user_id ? await userBySubject(ctx, user_id) : await userByEmail(ctx, email!);
+    if (!user) fail(`Nobody with ${email ?? user_id} has signed in yet`);
     await ctx.db.patch(user._id, { role });
-    return { email: user.email, role, isAdmin: isAdminRole(role) };
+    return { email: user.email, user_id: user.user_id, role, isAdmin: isAdminRole(role) };
   },
 });

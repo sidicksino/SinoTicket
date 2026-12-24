@@ -16,6 +16,7 @@ import type * as lib from "../lib.js";
 import type * as notifications from "../notifications.js";
 import type * as push from "../push.js";
 import type * as reservations from "../reservations.js";
+import type * as rules from "../rules.js";
 import type * as seats from "../seats.js";
 import type * as sections from "../sections.js";
 import type * as seed from "../seed.js";
@@ -38,6 +39,7 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   push: typeof push;
   reservations: typeof reservations;
+  rules: typeof rules;
   seats: typeof seats;
   sections: typeof sections;
   seed: typeof seed;

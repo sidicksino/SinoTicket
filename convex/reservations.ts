@@ -1,23 +1,45 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation, mutation, query } from "./_generated/server";
-import { fail, getCurrentUser, iso, requireUser, stamp } from "./lib";
+import type { Doc } from "./_generated/dataModel";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { fail, getCurrentUser, iso, offer, requireUser, stamp } from "./lib";
+import { HOLD_MS, MOST_SEATS, REFUSED } from "./rules";
 
-const HOLD_MS = 15 * 60 * 1000;
+/** Is there a ticket of this kind that nobody has bought, and nobody is holding? */
+async function anyLeft(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  kind: Doc<"events">["ticket_categories"][number],
+  now: number,
+) {
+  const unsold = kind.quantity - kind.sold;
+  if (unsold <= 0) return false;
+  const held = await ctx.db
+    .query("reservations")
+    .withIndex("by_event_category", (q) =>
+      q
+        .eq("event_id", event._id)
+        .eq("category_id", kind.category_id)
+        .eq("status", "Active")
+        .gt("expires_at", now),
+    )
+    .take(unsold);
+  return held.length < unsold;
+}
 
 /**
  * Hold a seat for 15 minutes. Convex mutations are serializable transactions,
- * so two people can never end up holding (or buying) the same seat.
+ * so two people can never end up holding (or buying) the same seat, or the last ticket.
  */
 export const reserve = mutation({
-  args: { event_id: v.id("events"), seat_id: v.id("seats") },
-  handler: async (ctx, { event_id, seat_id }) => {
+  args: {
+    event_id: v.id("events"),
+    seat_id: v.id("seats"),
+    category_id: v.optional(v.string()), // older apps don't send the kind of ticket, see kindFor
+  },
+  handler: async (ctx, { event_id, seat_id, category_id }) => {
     const user = await requireUser(ctx);
-
-    const event = await ctx.db.get(event_id);
-    if (!event) fail("Event not found");
-    const seat = await ctx.db.get(seat_id);
-    if (!seat) fail("Seat not found");
+    const { event, kind } = await offer(ctx, { event_id, seat_id, category_id });
 
     const now = Date.now();
     const ticket = await ctx.db
@@ -31,24 +53,33 @@ export const reserve = mutation({
         .collect()
     ).find((r) => r.status === "Active" && r.expires_at > now);
 
-    if (ticket || (hold && hold.user_id !== user._id)) {
-      fail("Seat is currently not available (already booked or reserved)");
+    if (ticket || (hold && hold.user_id !== user._id)) fail(REFUSED.taken);
+
+    if (!hold) {
+      const mine = await ctx.db
+        .query("reservations")
+        .withIndex("by_user_status", (q) => q.eq("user_id", user._id).eq("status", "Active"))
+        .collect();
+      if (mine.filter((r) => r.event_id === event_id && r.expires_at > now).length >= MOST_SEATS) {
+        fail(REFUSED.tooMany);
+      }
+    }
+    // A seat that is held already has its ticket set aside.
+    if (hold?.category_id !== kind.category_id && !(await anyLeft(ctx, event, kind, now))) {
+      fail(REFUSED.soldOut);
     }
 
-    const section = await ctx.db.get(seat.section_id);
-    if (!section || section.venue_id !== event.venue_id) {
-      fail("Seat does not belong to the Event's venue");
-    }
-
-    const expires_at = now + HOLD_MS;
+    // The sale ends when the event starts, so no seat is held for longer than that.
+    const expires_at = Math.min(now + HOLD_MS, event.date);
     let reservationId = hold?._id;
     if (reservationId) {
-      await ctx.db.patch(reservationId, { expires_at });
+      await ctx.db.patch(reservationId, { expires_at, category_id: kind.category_id });
     } else {
       reservationId = await ctx.db.insert("reservations", {
         user_id: user._id,
         event_id,
         seat_id,
+        category_id: kind.category_id,
         expires_at,
         status: "Active",
       });
@@ -58,7 +89,7 @@ export const reserve = mutation({
 
     const reservation = (await ctx.db.get(reservationId))!;
     return {
-      message: "Seat strictly reserved for 15 minutes",
+      message: "Seat held",
       reservation: { ...stamp(reservation), expires_at: iso(reservation.expires_at) },
     };
   },

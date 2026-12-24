@@ -90,6 +90,13 @@ Sign-in, sign-up, the forgotten password and your personal details are built the
 - **While you type**, the sheet rises just far enough to keep the lines and the button above the keyboard. The title makes room, and the object gets smaller.
 - **The form is one card** with a line for every answer. The label lies on the line and moves up when you write. A mistake takes the place of the label, so nothing jumps.
 
+## The scanner
+
+It is used in a hurry, at arm's length and in the dark.
+
+- **The answer is the whole screen**: pelouse to let someone in, tomate to stop them, soleil when the ticket could not be checked. One or two words say why, in poster letters. Below them stands what helps at the door: the seat, or the event that the ticket is really for.
+- **The event** is always at the bottom, with its date and a button to change it. Nobody has to choose it when only one event is on.
+
 ## Motion
 
 Short, and only where it explains something. A page has at most one such moment.

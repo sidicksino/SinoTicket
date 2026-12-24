@@ -8,7 +8,8 @@ import {
   mutation,
   query,
 } from "./_generated/server";
-import { fail, requireVenueOwner, stamp } from "./lib";
+import { fail, keepSoldSeats, openEvents, requireVenueOwner, stamp } from "./lib";
+import { SOLD } from "./rules";
 import { seatStatus } from "./schema";
 
 const BATCH = 1000;
@@ -135,6 +136,13 @@ export const remove = mutation({
     const section = await ctx.db.get(seat.section_id);
     if (!section) fail("Section not found");
     await requireVenueOwner(ctx, section.venue_id);
+    for (const event of await openEvents(ctx, section.venue_id)) {
+      const ticket = await ctx.db
+        .query("tickets")
+        .withIndex("by_event_seat", (q) => q.eq("event_id", event._id).eq("seat_id", id))
+        .first();
+      if (ticket) fail(SOLD.seats);
+    }
     await ctx.db.delete(id);
     await ctx.db.patch(section._id, {
       seat_count: Math.max(0, (section.seat_count ?? 1) - 1),
@@ -201,8 +209,10 @@ async function deleteSeats(ctx: { db: any }, section_id: Id<"sections">) {
 export const deleteBatch = internalMutation({
   args: { section_id: v.id("sections") },
   handler: async (ctx, { section_id }) => {
-    const deleted = await deleteSeats(ctx, section_id);
     const section = await ctx.db.get(section_id);
+    // Asked again for every batch: seats can be sold while a large section is being cleared.
+    if (section) await keepSoldSeats(ctx, section.venue_id, [section_id]);
+    const deleted = await deleteSeats(ctx, section_id);
     if (section) {
       await ctx.db.patch(section_id, {
         seat_count: Math.max(0, (section.seat_count ?? deleted) - deleted),

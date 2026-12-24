@@ -11,7 +11,7 @@ import { BoneRows } from "../components/ui/Table";
 import { toast } from "../components/ui/Toaster";
 import { useTitle, useTranslation } from "../i18n";
 import { api, call, convex } from "../lib/api";
-import { isOver, type Section, type Venue } from "../lib/events";
+import { isOver, needed, type Section, type Venue } from "../lib/events";
 import { useEvents, useSections, useVenues } from "../lib/live";
 import { useMe } from "../lib/me";
 import { reason } from "../lib/when";
@@ -62,6 +62,7 @@ export default function SectionsManager() {
   const gone = doomed ? [doomed, ...below(doomed)] : [];
   const seats = gone.reduce((n, x) => n + (x.seat_count ?? 0), 0);
   const selling = (events.data?.events ?? []).filter((e) => !isOver(e) && e.ticket_categories.some((k) => gone.some((x) => x._id === k.section_id)));
+  const sold = (events.data?.events ?? []).some((e) => needed(e, gone.map((x) => x._id)));
 
   const remove = async () => {
     if (!doomed) return;
@@ -177,7 +178,7 @@ export default function SectionsManager() {
 
       {form && <SectionForm section={form.section} venue={form.venue} venues={mine} sections={all ?? []} onClose={() => setForm(null)} />}
       {doomed && (
-        <Confirm title={s.deleteTitle} action={s.deleteAction} busy={busy} problem={problem} onConfirm={remove} onClose={() => !busy && setDoomed(null)}>
+        <Confirm title={s.deleteTitle} action={s.deleteAction} stays={sold && t.sold.seats} busy={busy} problem={problem} onConfirm={remove} onClose={() => !busy && setDoomed(null)}>
           <p>{s.deleteText(doomed.name)}</p>
           {gone.length > 1 && <p className="font-semibold">{s.deleteChildren(gone.slice(1).map((x) => x.name).join(", "))}</p>}
           {seats > 0 && <p className="font-semibold">{s.deleteSeats(seats)}</p>}

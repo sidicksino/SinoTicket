@@ -28,6 +28,10 @@ const HOUR = 3_600_000;
 export const isOver = (event: { date: string }, now = Date.now()) => new Date(event.date).getTime() + 12 * HOUR < now;
 export const isOn = (event: { date: string }, now = Date.now()) => new Date(event.date).getTime() <= now && !isOver(event, now);
 
+/** People have tickets here and still need them. The backend keeps their venue and seats until a week after the event. */
+export const needed = (event: EventRow, sections?: string[], now = Date.now()) =>
+  new Date(event.date).getTime() + 7 * 24 * HOUR > now && event.ticket_categories.some((k) => k.sold > 0 && (!sections || sections.includes(k.section_id ?? "")));
+
 export const places = (event: EventRow) => event.ticket_categories.reduce((n, k) => n + (k.quantity || 0), 0);
 export const sold = (event: EventRow) => event.ticket_categories.reduce((n, k) => n + (k.sold || 0), 0);
 /** Tickets sold at the price they have now. */

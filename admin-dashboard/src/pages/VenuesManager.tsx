@@ -11,14 +11,14 @@ import { BoneRows, Cards, Row, Table, Td, Th } from "../components/ui/Table";
 import { toast } from "../components/ui/Toaster";
 import { useTitle, useTranslation } from "../i18n";
 import { api, call, convex } from "../lib/api";
-import { isOver, type EventRow, type Venue } from "../lib/events";
+import { isOver, needed, type EventRow, type Venue } from "../lib/events";
 import { number } from "../lib/format";
 import { useWide } from "../lib/hooks";
 import { useEvents, useSections, useVenues } from "../lib/live";
 import { useMe } from "../lib/me";
 import { reason, useWhen } from "../lib/when";
 
-type Rich = Venue & { sections: number; seats: number; coming: EventRow[]; mine: boolean };
+type Rich = Venue & { sections: number; seats: number; coming: EventRow[]; sold: boolean; mine: boolean };
 
 /** Where things happen. A venue is ready once it has sections, and its sections have seats. */
 export default function VenuesManager() {
@@ -41,11 +41,13 @@ export default function VenuesManager() {
       venues.data?.venues
         .map((venue) => {
           const own = (sections.data?.sections ?? []).filter((s) => s.venue_id?._id === venue._id);
+          const here = (events.data?.events ?? []).filter((e) => e.venue_id?._id === venue._id);
           return {
             ...venue,
             sections: own.length,
             seats: own.reduce((n, s) => n + (s.seat_count ?? 0), 0),
-            coming: (events.data?.events ?? []).filter((e) => e.venue_id?._id === venue._id && !isOver(e)),
+            coming: here.filter((e) => !isOver(e)),
+            sold: here.some((e) => needed(e)),
             mine: venue.admin_id?._id === me._id,
           };
         })
@@ -145,7 +147,7 @@ export default function VenuesManager() {
 
       {form && <VenueForm venue={form === "new" ? undefined : form} onClose={() => setForm(null)} />}
       {doomed && (
-        <Confirm title={v.deleteTitle} action={v.deleteAction} busy={busy} problem={problem} onConfirm={remove} onClose={() => !busy && setDoomed(null)}>
+        <Confirm title={v.deleteTitle} action={v.deleteAction} stays={doomed.sold && t.sold.venue} busy={busy} problem={problem} onConfirm={remove} onClose={() => !busy && setDoomed(null)}>
           <p>{v.deleteText(doomed.name)}</p>
           {doomed.coming.length > 0 && <p className="font-semibold">{v.deleteEvents(doomed.coming.length)}</p>}
           {doomed.sections > 0 && <p className="font-semibold">{v.deleteSections(doomed.sections)}</p>}

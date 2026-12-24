@@ -23,6 +23,7 @@
    - 5.2 [Data Models](#52-data-models)
    - 5.3 [Functions](#53-functions)
    - 5.4 [Authentication & Roles](#54-authentication--roles)
+   - 5.5 [Rules of the Sale](#55-rules-of-the-sale)
 6. [Booking Flow (End-to-End)](#6-booking-flow-end-to-end)
 7. [Environment Variables](#7-environment-variables)
 8. [Skills & Agent Setup](#8-skills--agent-setup)
@@ -118,13 +119,15 @@ SinoTicket/
 ├── convex/
 │   ├── schema.ts               # Tables + indexes
 │   ├── auth.config.ts          # Clerk as the JWT issuer
-│   ├── lib.ts                  # Auth helpers (requireUser, requireAdmin, ...)
+│   ├── rules.ts                # The rules of the sale, shared with the app
+│   ├── lib.ts                  # Helpers: who is asking, and what is on sale
 │   ├── events.ts venues.ts sections.ts seats.ts
 │   ├── reservations.ts tickets.ts
 │   ├── users.ts notifications.ts dashboard.ts files.ts
 │   ├── push.ts                 # Expo push notifications (action)
 │   ├── crons.ts                # Hourly "mark past events as ended"
-│   └── seed.ts                 # Demo data
+│   ├── seed.ts                 # Demo data
+│   └── *.test.ts               # Tests of the rules: `npm test`
 └── .agents/skills/             # AI agent skill files (Expo skills)
 ```
 
@@ -263,12 +266,13 @@ await checkout({ reservation_id, payment_method: "Card" });
 
 #### Seat selection (`/(root)/seat-selection.tsx`)
 - Live query `api.seats.list` with `event_id`: seats change on every phone as soon as someone else holds or buys them, in blocks of 400
-- Up to 10 seats. Seats the user already holds (`api.reservations.mine`) are chosen from the start; tapping one again gives it back (`reservations.cancel`)
-- "Hold my seats" calls `reservations.reserve` for each seat (15-minute hold), then → `checkout`. If one was taken in the meantime, it says which
+- Up to 10 seats for one event, all sections together, and never more than the tickets left. Seats the user already holds (`api.reservations.mine`) are chosen from the start; tapping one again gives it back (`reservations.cancel`)
+- "Hold my seats" calls `reservations.reserve` for each seat with its `category_id` (15-minute hold), then → `checkout`. If a seat is refused, it says why: taken, sold out, too many, or the sale is over
 
 #### Checkout (`/(root)/checkout.tsx`)
 - Order, countdown of the hold, and payment method (Mobile Money / card, simulated)
 - Calls `tickets.checkout` for each reservation: records the payment, issues the ticket and its code, sends a notification. After a partial failure only the unpaid seats are sent again
+- When the hold runs out, or the event starts or is ended meanwhile, it says so and leads back to the event
 
 #### Success (`/(root)/success.tsx`)
 - The ticket comes out of a printer; pulling it off opens the wallet
@@ -286,8 +290,9 @@ await checkout({ reservation_id, payment_method: "Card" });
 - Live query `api.notifications.list`; everything counts as read once it has been seen (`notifications.markAllRead`)
 
 #### Scanner (`/(root)/scanner.tsx`), admins only
-- Reads a code with the camera and calls `tickets.verify`, which marks the ticket `Used`
-- The answer fills the screen: let in, already used, refunded, or unknown. It never queues a check: without a network it says so
+- First the event: with exactly one at door time it is chosen by itself, otherwise the page asks (`events.door`). It stays at the bottom of the screen, with a button to change it
+- Reads a code with the camera and calls `tickets.verify` with the event, which marks the ticket `Used`
+- The answer fills the screen: let in, already used, refunded, another event, or unknown. A ticket for another event is not marked, because its owner still needs it. It never queues a check: without a network it says so
 
 #### Personal details (`/(root)/personal-info.tsx`)
 - Name and photo are saved to Clerk (`user.update`, `user.setProfileImage`); name, phone and the address of the photo also to Convex with `users.update`
@@ -421,7 +426,7 @@ erDiagram
 { user_id, email, name, profile_photo, phone_number,
   role, preferences, is_verified, push_tokens, last_login }
 ```
-> `user_id` is the Clerk user ID. `role` mirrors Clerk's `publicMetadata.role` and is refreshed on every sign-in. `push_tokens` is no longer used, see [Push token](#push-token-one-row-per-phone).
+> `user_id` is the Clerk user ID, and the only way to find someone's row. `role` mirrors Clerk's `publicMetadata.role` and is refreshed on every sign-in, like `email`, see [5.4](#54-authentication--roles). `push_tokens` is no longer used, see [Push token](#push-token-one-row-per-phone).
 
 #### Event
 ```js
@@ -452,9 +457,9 @@ erDiagram
 
 #### Reservation *(auto-expiring)*
 ```js
-{ user_id, event_id, seat_id, expires_at, status: ['Active','Expired','Completed'] }
+{ user_id, event_id, seat_id, category_id, expires_at, status: ['Active','Expired','Completed'] }
 ```
-> `reservations.reserve` schedules `reservations.expire` at `expires_at`, which marks the hold `Expired` and frees the seat.
+> `reservations.reserve` schedules `reservations.expire` at `expires_at`, which marks the hold `Expired` and frees the seat. No hold lasts longer than the sale: `expires_at` is never after the start of the event.
 
 #### Ticket
 ```js
@@ -487,7 +492,8 @@ erDiagram
 |---|---|---|---|
 | `events.list` | query | Public | List/search events (`search`, `category`, `status`, `page`, `limit`, `all`) |
 | `events.get` | query | Public | Single event with venue |
-| `events.add` / `update` / `remove` | mutation | Admin | Manage events |
+| `events.door` | query | Public | The events to choose from at the door, also the ones that started lately |
+| `events.add` / `update` / `remove` | mutation | Admin | Manage events, within the [rules](#55-rules-of-the-sale) |
 | `venues.list` | query | Public | List venues |
 | `venues.add` / `update` / `remove` | mutation | Admin | Manage venues |
 | `sections.list` / `get` | query | Public | List sections |
@@ -495,12 +501,12 @@ erDiagram
 | `seats.list` | query | Public | Seats of a section; with `event_id`, live per-event status |
 | `seats.generate` / `clearSection` | action | Venue owner | Bulk create / delete seats |
 | `seats.update` / `remove` | mutation | Venue owner | Edit a seat |
-| `reservations.reserve` | mutation | User | Hold a seat for 15 minutes |
+| `reservations.reserve` | mutation | User | Hold a seat for 15 minutes, within the [rules](#55-rules-of-the-sale) |
 | `reservations.cancel` | mutation | User | Release holds |
 | `reservations.mine` | query | User | Current holds |
 | `tickets.checkout` | mutation | User | Turn a hold into a ticket (simulated payment) |
 | `tickets.mine` | query | User | Current user's tickets |
-| `tickets.verify` | mutation | Admin | Scanner: validate a QR code and mark the ticket used |
+| `tickets.verify` | mutation | Admin | Scanner: check a QR code for one event and mark the ticket used |
 | `tickets.listAll` | query | Admin | All tickets |
 | `users.me` / `store` / `update` | query / mutation | User | Profile; `store` syncs the Clerk user after sign-in |
 | `users.checkExists` | query | Public | Is this email registered? |
@@ -517,17 +523,42 @@ Browse and run them in the Convex dashboard (`npx convex dashboard`).
 
 Clerk signs users in and issues JWTs; Convex verifies them (`convex/auth.config.ts`, issuer = `CLERK_JWT_ISSUER_DOMAIN`). Inside a function, `ctx.auth.getUserIdentity()` returns the caller. The helpers in `convex/lib.ts` build on that:
 
-- `requireUser(ctx)` — signed-in user (row created on first use)
-- `requireAdmin(ctx)` — user whose role is `admin`
-- `requireVenueOwner(ctx, venueId)` — admin who owns that venue
+- `requireUser(ctx)`: signed-in user (row created on first use)
+- `requireAdmin(ctx)`: user whose role is `admin`
+- `requireVenueOwner(ctx, venueId)`: admin who owns that venue
 
-The admin role lives in Clerk (`publicMetadata.role = "Admin"`). On every sign-in Convex copies it into `users.role` using `CLERK_SECRET_KEY`. Without that key, grant it by hand: `npx convex run users:setRole '{"email":"...","role":"admin"}'`.
+The admin role lives in Clerk (`publicMetadata.role = "Admin"`). On every sign-in `users.syncFromClerk` asks Clerk for the role and the e-mail address, using `CLERK_SECRET_KEY`. Without that key, grant the role by hand: `npx convex run users:setRole '{"user_id":"user_...","role":"admin"}'`. An `email` works too, once it is confirmed.
+
+**An account is never found by its e-mail address.** A row belongs to one Clerk account and is found by its id alone. The address is only kept when Clerk says it is confirmed; what an app sends about itself is for show. Otherwise anyone could type someone else's address and receive their tickets, or their admin role. Two things follow:
+
+- Someone who deletes their Clerk account and signs up again starts with an empty wallet, even with the same address.
+- A production Clerk app gives everybody a new id. Start production with an empty Convex deployment instead of copying the development data.
+
+### 5.5 Rules of the Sale
+
+They are in `convex/rules.ts`, `convex/lib.ts` and the functions themselves. The app and the dashboard only explain them; the server is what enforces them.
+
+**Buying** (`reservations.reserve`, and again in `tickets.checkout`)
+- Tickets are sold until the event starts, or until its status is `Ended`.
+- The price is that of the kind of ticket linked to the seat's section. A seat in a section without one is not on sale.
+- Paid and held tickets together never exceed the `quantity` of their kind.
+- One person holds at most 10 seats for one event at a time.
+
+**At the door** (`tickets.verify`)
+- A ticket opens the door of its own event, once.
+
+**Organisers**
+- An event with sold tickets can't be deleted or moved to another venue.
+- A kind of ticket that has been sold can't be removed or linked to other seats, and its number can't go below what was sold.
+- Seats, sections and venues can't be deleted while people have tickets for them. A week after the event they can.
+
+The server refuses with one of the sentences in `REFUSED` (buyers) or `SOLD` (organisers). The app and the dashboard recognise these and say them in the reader's language. Installed apps keep the sentences they were built with, so don't reword them.
 
 ---
 
 ## 6. Booking Flow (End-to-End)
 
-Seat holds and purchases are Convex mutations, which run as serializable transactions, so two people can never hold or buy the same seat.
+Seat holds and purchases are Convex mutations, which run as serializable transactions, so two people can never hold or buy the same seat, or the last ticket.
 
 ```mermaid
 sequenceDiagram
@@ -584,7 +615,7 @@ VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
 ### Convex deployment (set with `npx convex env set NAME value`)
 ```env
 CLERK_JWT_ISSUER_DOMAIN=https://<your-app>.clerk.accounts.dev   # Clerk "Frontend API URL"
-CLERK_SECRET_KEY=sk_test_...                                    # lets Convex read the admin role from Clerk
+CLERK_SECRET_KEY=sk_test_...                                    # lets Convex ask Clerk for the role and the confirmed e-mail address
 ```
 
 ---

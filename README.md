@@ -38,7 +38,7 @@ The app is available in **English and French** and supports **light and dark mod
 - **Discover events:** posters to swipe through, a filter by category (Music, Sports, Cultural, Business, Fashion), and a search by artist, team or venue.
 - **Event pages:** poster, date and time, venue with a link to the map, line-up, and ticket prices in XAF.
 - **Live seat map:** when someone else buys a seat, a person sits down in it on every phone. A seat on hold has a ticket lying on it.
-- **Fair seat holds:** a chosen seat is held for 15 minutes during checkout, then released automatically if unpaid. Two people can never buy the same seat.
+- **Fair seat holds:** a chosen seat is held for 15 minutes during checkout, then released automatically if unpaid. Two people can never buy the same seat, and one person can hold at most 10 seats for an event.
 - **Checkout:** Mobile Money or card. Payment is simulated for now, so no real money moves.
 - **Wallet:** the ticket comes out of a printer when you buy it, and turns over to its QR code at the door. The code opens by itself from three hours before the start, and can be saved as a picture.
 - **Works without a network:** saved events and tickets open offline, because reception at the door is often bad.
@@ -47,12 +47,13 @@ The app is available in **English and French** and supports **light and dark mod
 - **Accounts:** email or Google sign-in, and a pass with your own name and photo. The language and the theme are up to you.
 
 ### For organizers (admins)
-- **Ticket scanner:** scan a QR code at the door. The whole screen says whether to let the person in, and the ticket can't be used twice.
+- **Ticket scanner:** scan a QR code at the door. The whole screen says whether to let the person in. A ticket can't be used twice, and a ticket for another event doesn't open the door.
 - **Admin dashboard (web, at `/admin`):**
   - Revenue, tickets sold, users and events at a glance, with a six-month sales chart.
   - Manage venues, sections (nested), and seats (generate thousands at once).
   - Create and edit events: images, categories, line-up, and ticket categories linked to sections.
   - Browse all tickets and users.
+  - What people have bought is protected: an event with sold tickets, its venue and its seats can't be deleted by mistake.
 
 ## Screenshots
 
@@ -110,6 +111,7 @@ graph LR
 - **No server to manage.** The backend is a set of TypeScript functions in [`convex/`](convex) hosted by Convex, so there is no idle server that has to wake up.
 - **Live by default.** Screens subscribe to queries, and the seat map, wallet and notification badge update on their own when data changes.
 - **Safe booking.** Every write runs as a transaction. Holding a seat checks that nobody else holds or owns it, and checking out turns the hold into a ticket and records the payment in one step.
+- **The server decides.** The price, the number of tickets left and the end of the sale are checked in Convex, never trusted from the app. The rules are in [`convex/rules.ts`](convex/rules.ts).
 - **Automatic expiry.** Each seat hold schedules its own release 15 minutes later, and an hourly job marks past events as ended.
 
 The full details (data model, every backend function, and the booking sequence) are in **[ARCHITECTURE.md](ARCHITECTURE.md)**.
@@ -153,6 +155,8 @@ Tell Convex about your Clerk app (once per deployment):
 npx convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-app>.clerk.accounts.dev
 npx convex env set CLERK_SECRET_KEY sk_test_...
 ```
+
+The secret key lets Convex ask Clerk for each person's role and confirmed e-mail address.
 
 Optionally, add demo data (3 venues in N'Djamena, 9 sections, 360 seats, 5 upcoming events):
 
@@ -215,6 +219,14 @@ Then open http://localhost:5173.
 | `/help-center`, `/privacy-policy`, `/terms-of-service` | Help and legal pages | Everyone |
 | `/admin` | The dashboard | Admins |
 
+### Tests
+
+```bash
+npm test
+```
+
+This tries out the rules for seats, prices, tickets, deleting and accounts, in memory. It needs no account and never touches your data.
+
 ### Making someone an admin
 
 In the Clerk dashboard, open the user and set their **public metadata** to `{ "role": "Admin" }`. The role reaches Convex the next time they sign in. Admins see the ticket scanner in the app's Profile tab and can sign in to the dashboard.
@@ -239,8 +251,10 @@ SinoTicket/
 ├── scripts/             # Puts the app on your own iPhone
 ├── convex/              # Backend: schema + server functions
 │   ├── schema.ts        #   tables and indexes
+│   ├── rules.ts         #   what may be sold, to whom, and until when
 │   ├── reservations.ts  #   15-minute seat holds
 │   ├── tickets.ts       #   checkout, wallet, QR verification
+│   ├── *.test.ts        #   tests of the rules (npm test)
 │   └── …                #   events, venues, sections, seats, users, dashboard
 ├── admin-dashboard/     # Website: landing page at /, admin panel at /admin
 └── docs/                # Design notes, and the pictures in this README
