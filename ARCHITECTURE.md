@@ -615,7 +615,7 @@ VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
 VITE_SENTRY_DSN=https://...     # Sentry project sinoticket-web; without it nothing is sent
 ```
 
-On Vercel also `SENTRY_AUTH_TOKEN`, a secret, for readable errors.
+For builds, `VITE_SENTRY_DSN` is in `.env.production`, which is in git because it is no secret: Vercel needs no setting for it. `SENTRY_AUTH_TOKEN` on Vercel is optional, and a secret, for readable errors.
 
 ### Convex deployment (set with `npx convex env set NAME value`)
 ```env

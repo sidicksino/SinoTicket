@@ -48,7 +48,7 @@ VITE_CONVEX_URL=https://<your-deployment>.convex.cloud   # same value as EXPO_PU
 VITE_SENTRY_DSN=https://...   # optional: error reports, see lib/sentry.ts
 ```
 
-On Vercel, add the same three variables in the project settings, and `SENTRY_AUTH_TOKEN` (a secret) for error reports that name our own lines of code.
+On Vercel, add the first two in the project settings. `VITE_SENTRY_DSN` comes from `.env.production`, which is in git because it is no secret. `SENTRY_AUTH_TOKEN` (a secret) is optional, for error reports that name our own lines of code.
 
 ### Commands
 

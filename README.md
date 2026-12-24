@@ -267,7 +267,7 @@ SinoTicket/
 
 1. **Backend:** run `npx convex deploy` (it creates the production deployment the first time), then connect your production Clerk app with the same `npx convex env set` commands.
 2. **Mobile:** build with EAS, setting `EXPO_PUBLIC_CONVEX_URL`, `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`, `EXPO_PUBLIC_SENTRY_DSN` and `SENTRY_AUTH_TOKEN` in the EAS environment.
-3. **Website and admin dashboard:** deploy `admin-dashboard/` to Vercel, setting `VITE_CONVEX_URL`, `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SENTRY_DSN` and `SENTRY_AUTH_TOKEN`.
+3. **Website and admin dashboard:** deploy `admin-dashboard/` to Vercel, setting `VITE_CONVEX_URL` and `VITE_CLERK_PUBLISHABLE_KEY` (and, if you like, `SENTRY_AUTH_TOKEN`). Where error reports go is in `admin-dashboard/.env.production`.
 
 `SENTRY_AUTH_TOKEN` is a secret. It lets a build send Sentry the map of our code, so that an error names our own lines. Without it everything works, but errors are hard to read. More in [ARCHITECTURE.md](ARCHITECTURE.md), "Error reports".
 
