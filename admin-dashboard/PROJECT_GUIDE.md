@@ -27,7 +27,7 @@ src/
 ├── components/ui/  # Buttons, fields, dialogs, tables, posters, prints
 ├── three/          # 3D scenes: kit.ts (shared), journey.ts (landing page), pass.ts (sign-in)
 ├── film/           # The Remotion film
-├── lib/            # Live data, calls to Convex, dates and money
+├── lib/            # Live data, calls to Convex, dates and money, error reports (sentry.ts)
 ├── brand/          # Printing photos in one ink, poster titles
 ├── assets/         # Fonts, prints and 3D pictures, copied from the mobile app
 └── i18n/locales/   # Texts in French and English
@@ -45,9 +45,10 @@ Create `admin-dashboard/.env`:
 ```env
 VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
 VITE_CONVEX_URL=https://<your-deployment>.convex.cloud   # same value as EXPO_PUBLIC_CONVEX_URL in the root .env.local
+VITE_SENTRY_DSN=https://...   # optional: error reports, see lib/sentry.ts
 ```
 
-On Vercel, add the same two variables in the project settings.
+On Vercel, add the same three variables in the project settings, and `SENTRY_AUTH_TOKEN` (a secret) for error reports that name our own lines of code.
 
 ### Commands
 

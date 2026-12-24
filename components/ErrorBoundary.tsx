@@ -2,6 +2,7 @@ import { Nothing } from "@/components/ui/States";
 import { Screen } from "@/components/ui/Screen";
 import { Txt } from "@/components/ui/Txt";
 import type { ErrorBoundaryProps } from "expo-router";
+import { Sentry, report } from "@/lib/sentry";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -27,9 +28,9 @@ function Crashed({ error, onRetry }: { error: Error; onRetry: () => void }) {
 }
 
 /** For Expo Router: catches what goes wrong inside a page. */
-export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+export const ErrorBoundary = Sentry.wrapExpoRouterErrorBoundary(function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return <Crashed error={error} onRetry={() => void retry()} />;
-}
+});
 
 /** Around the whole app: the last net. */
 export default class GlobalErrorBoundary extends Component<{ children?: ReactNode }, { error: Error | null }> {
@@ -41,6 +42,7 @@ export default class GlobalErrorBoundary extends Component<{ children?: ReactNod
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("Uncaught error:", error, info);
+    report(error, info);
   }
 
   render() {

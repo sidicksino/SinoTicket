@@ -84,6 +84,7 @@ The rules, and how to extend them, are in **[docs/DESIGN.md](docs/DESIGN.md)**.
 | Mobile app | [Expo](https://expo.dev) (React Native), Expo Router, TypeScript, Reanimated, Skia |
 | 3D pictures | [Blender](https://www.blender.org), scripted in Python |
 | Backend | [Convex](https://convex.dev): database, server functions, scheduled jobs, file storage |
+| Error reports | [Sentry](https://sentry.io), for the app and the website |
 | Authentication | [Clerk](https://clerk.com): email and Google sign-in, with roles for admins |
 | Website and admin dashboard | React + Vite, Tailwind CSS, [three.js](https://threejs.org) for the 3D, [Remotion](https://remotion.dev) for the film |
 | Notifications | Expo push notifications |
@@ -137,6 +138,7 @@ Create `.env` in the project root:
 
 ```env
 EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+EXPO_PUBLIC_SENTRY_DSN=https://...   # optional: where error reports go
 ```
 
 In the Clerk dashboard, go to **Configure → Integrations** and turn on **Convex**.
@@ -203,6 +205,7 @@ Create `admin-dashboard/.env`:
 ```env
 VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
 VITE_CONVEX_URL=https://<your-deployment>.convex.cloud   # same as EXPO_PUBLIC_CONVEX_URL in .env.local
+VITE_SENTRY_DSN=https://...   # optional: where error reports go
 ```
 
 ```bash
@@ -263,10 +266,12 @@ SinoTicket/
 ## Deployment
 
 1. **Backend:** run `npx convex deploy` (it creates the production deployment the first time), then connect your production Clerk app with the same `npx convex env set` commands.
-2. **Mobile:** build with EAS, setting `EXPO_PUBLIC_CONVEX_URL` and `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` in the EAS environment.
-3. **Website and admin dashboard:** deploy `admin-dashboard/` to Vercel, setting `VITE_CONVEX_URL` and `VITE_CLERK_PUBLISHABLE_KEY`.
+2. **Mobile:** build with EAS, setting `EXPO_PUBLIC_CONVEX_URL`, `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`, `EXPO_PUBLIC_SENTRY_DSN` and `SENTRY_AUTH_TOKEN` in the EAS environment.
+3. **Website and admin dashboard:** deploy `admin-dashboard/` to Vercel, setting `VITE_CONVEX_URL`, `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SENTRY_DSN` and `SENTRY_AUTH_TOKEN`.
 
-Everything runs on the free plans of Convex, Clerk and Vercel at the app's current size.
+`SENTRY_AUTH_TOKEN` is a secret. It lets a build send Sentry the map of our code, so that an error names our own lines. Without it everything works, but errors are hard to read. More in [ARCHITECTURE.md](ARCHITECTURE.md), "Error reports".
+
+Everything runs on the free plans of Convex, Clerk, Vercel and Sentry at the app's current size.
 
 ## Roadmap
 

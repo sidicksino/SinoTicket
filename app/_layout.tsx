@@ -1,3 +1,4 @@
+import { Sentry } from "@/lib/sentry"; // first, so that it sees everything that follows
 import { initializeI18n } from "@/i18n";
 import { ClerkProvider, useAuth, useClerk } from "@clerk/expo";
 import { resourceCache } from "@clerk/expo/resource-cache";
@@ -97,7 +98,7 @@ function AppShell() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   const [fontsLoaded, fontsFailed] = useFonts({
     InstrumentSans_400Regular,
     InstrumentSans_500Medium,
@@ -161,6 +162,8 @@ export default function RootLayout() {
     </ThemeProvider>
   );
 }
+
+export default Sentry.wrap(RootLayout);
 
 const styles = StyleSheet.create({
   config: { flex: 1, justifyContent: "center", gap: 8, paddingHorizontal: 24, backgroundColor: papers.azur },

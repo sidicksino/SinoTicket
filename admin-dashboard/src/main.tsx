@@ -1,6 +1,7 @@
+import { Sentry, SentryRoutes } from "./lib/sentry"; // first, so that it sees everything that follows
 import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Splash } from "./components/Splash";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -34,7 +35,11 @@ function Elsewhere() {
   return <Navigate to="/" replace />;
 }
 
-createRoot(document.getElementById("root")!).render(
+createRoot(document.getElementById("root")!, {
+  onUncaughtError: Sentry.reactErrorHandler((error) => console.error(error)),
+  onCaughtError: Sentry.reactErrorHandler(),
+  onRecoverableError: Sentry.reactErrorHandler(),
+}).render(
   <StrictMode>
     <ThemeProvider>
       <LanguageProvider>
@@ -47,13 +52,13 @@ createRoot(document.getElementById("root")!).render(
             </BrowserRouter>
           ) : (
             <BrowserRouter>
-              <Routes>
+              <SentryRoutes>
                 <Route index element={<Landing />} />
                 <Route path="/help-center" element={<HelpCenter />} />
                 <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                 <Route path="/terms-of-service" element={<TermsOfService />} />
                 <Route path="*" element={<Elsewhere />} />
-              </Routes>
+              </SentryRoutes>
             </BrowserRouter>
           )}
         </ErrorBoundary>

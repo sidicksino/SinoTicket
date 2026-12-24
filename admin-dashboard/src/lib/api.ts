@@ -1,6 +1,7 @@
 import { ConvexReactClient } from "convex/react";
 import { anyApi } from "convex/server";
 import { ConvexError } from "convex/values";
+import { report } from "./sentry";
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL;
 
@@ -48,6 +49,7 @@ export async function call(request: Promise<any>, patience = PATIENCE): Promise<
     });
     return { success: true, ...(await Promise.race([request, late])) };
   } catch (err) {
+    if (!(err instanceof Error && err.message === NO_ANSWER)) report(err);
     return { success: false, message: errorMessage(err) };
   } finally {
     clearTimeout(timer);

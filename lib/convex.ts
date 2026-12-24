@@ -1,5 +1,6 @@
 import { api } from "@/convex/_generated/api";
 import { useOnline } from "@/context/OnlineContext";
+import { report } from "@/lib/sentry";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ConvexReactClient,
@@ -51,6 +52,7 @@ export const errorMessage = (err: unknown): string => {
 };
 
 const rethrowClean = (err: unknown): never => {
+  report(err);
   throw new Error(errorMessage(err));
 };
 
@@ -106,6 +108,9 @@ export const useLiveQuery = <Q extends FunctionReference<"query">>(
   );
   const result = (useQueries(queries as any) as Record<string, unknown>).q;
   const failed = result instanceof Error;
+  useEffect(() => {
+    if (result instanceof Error) report(result);
+  }, [result]);
   const live = failed ? undefined : (result as Result | undefined);
 
   const storageKey = options.cacheKey

@@ -604,13 +604,18 @@ If the user never pays, `reservations.expire` runs at the deadline and the seat 
 ```env
 EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
 EXPO_PUBLIC_CONVEX_URL=https://<your-deployment>.convex.cloud   # written by `npx convex dev`
+EXPO_PUBLIC_SENTRY_DSN=https://...                              # Sentry project sinoticket-app; without it nothing is sent
+SENTRY_AUTH_TOKEN=...                                           # a secret, only in .env.local: readable errors from Release builds
 ```
 
 ### Admin dashboard (`/admin-dashboard/.env`)
 ```env
 VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
 VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
+VITE_SENTRY_DSN=https://...     # Sentry project sinoticket-web; without it nothing is sent
 ```
+
+On Vercel also `SENTRY_AUTH_TOKEN`, a secret, for readable errors.
 
 ### Convex deployment (set with `npx convex env set NAME value`)
 ```env
@@ -661,6 +666,17 @@ If you work with an AI coding agent, Expo's own skills help it: `npx skills add 
 - Backend functions fail with `fail("message")` (a `ConvexError`); successful calls just return data
 - `useApiMutation` / `errorMessage(err)` give the UI the plain message
 - `useLiveQuery` exposes failures as `error` instead of throwing
+
+### Error Reports (Sentry)
+`lib/sentry.ts` in the app and `admin-dashboard/src/lib/sentry.ts` on the website start Sentry. Each is the first import of its program. The two Sentry projects are `sinoticket-app` and `sinoticket-web`, in the organisation `sino-h7`.
+
+- **What is sent:** crashes, pages that break, answers of the backend that are real faults, `console.warn` and `console.error` as logs, and how fast pages open (one visit in ten). While you build, everything is sent, marked `development`.
+- **What is not sent:** a `ConvexError`. "Sold out" is the backend doing its work.
+- **Caught an error yourself?** Call `report(error)`.
+- **Nobody's details.** E-mail addresses, ticket codes and what follows the `?` in an address are taken out before sending. Never put a name in a `console.warn` or an error message: a name can't be recognised.
+- **Replays** are sent only when something broke. All words and pictures are painted over. A new native view that shows something private goes in `maskedViewClasses`.
+- **Readable errors:** a build with `SENTRY_AUTH_TOKEN` sends Sentry the map from the built code to ours. `npm run iphone` leaves that step out when the token is missing.
+- **The backend** has no Sentry of its own. Its faults are reported by the app or website that got the answer, under the name of the function (`convex.function`); the details are in the Convex dashboard, under Logs.
 
 ---
 

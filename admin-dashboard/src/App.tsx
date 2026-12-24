@@ -3,7 +3,7 @@ import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { useConvexAuth, useMutation } from "convex/react";
 import { LogOut } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Route } from "react-router-dom";
 import AdminLayout from "./components/AdminLayout";
 import { Splash } from "./components/Splash";
 import { Button } from "./components/ui/Button";
@@ -14,6 +14,7 @@ import { api, convex } from "./lib/api";
 import { useLate, useLive } from "./lib/live";
 import { MeContext, type Me } from "./lib/me";
 import { ADMIN } from "./lib/places";
+import { SentryRoutes, report } from "./lib/sentry";
 import DashboardHome from "./pages/DashboardHome";
 import EventsManager from "./pages/EventsManager";
 import LoginScreen from "./pages/LoginScreen";
@@ -37,7 +38,7 @@ export default function App() {
     <ClerkProvider publishableKey={PUBLISHABLE_KEY} afterSignOutUrl={ADMIN} signInUrl={ADMIN} signUpUrl={ADMIN}>
       <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
         <Gate>
-          <Routes>
+          <SentryRoutes>
             <Route element={<AdminLayout />}>
               <Route index element={<DashboardHome />} />
               <Route path="events" element={<EventsManager />} />
@@ -52,7 +53,7 @@ export default function App() {
               <Route path="payment-methods" element={<PaymentMethods />} />
               <Route path="*" element={<Lost />} />
             </Route>
-          </Routes>
+          </SentryRoutes>
         </Gate>
       </ConvexProviderWithClerk>
     </ClerkProvider>
@@ -79,7 +80,7 @@ function Gate({ children }: { children: ReactNode }) {
 
   if (!isSignedIn)
     return (
-      <Routes>
+      <SentryRoutes>
         {/* Google sends people back to this address; it finishes the sign-in and goes on to the start. */}
         <Route
           path="/sso-callback"
@@ -91,7 +92,7 @@ function Gate({ children }: { children: ReactNode }) {
           }
         />
         <Route path="*" element={<LoginScreen />} />
-      </Routes>
+      </SentryRoutes>
     );
 
   if (!user) return <Splash />;
@@ -118,7 +119,10 @@ function Confirmed({ children }: { children: ReactNode }) {
     if (!isAuthenticated || !id) return;
     store({ name: user?.fullName || user?.primaryEmailAddress?.emailAddress.split("@")[0], profile_photo: user?.imageUrl })
       .then(() => setSynced(true))
-      .catch((error: unknown) => console.error("User sync failed", error));
+      .catch((error: unknown) => {
+        console.error("User sync failed", error);
+        report(error);
+      });
     // Once per person: the rest of the profile does not decide who may come in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, id]);

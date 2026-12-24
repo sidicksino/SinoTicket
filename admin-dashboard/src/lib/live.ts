@@ -3,6 +3,7 @@ import { getFunctionName, makeFunctionReference, type FunctionReference } from "
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "./api";
 import type { EventRow, Section, Venue } from "./events";
+import { report } from "./sentry";
 
 export type Live<T> = {
   data: T | undefined;
@@ -25,6 +26,9 @@ export function useLive<T = any>(ref: FunctionReference<"query">, args: Record<s
   const queries = useMemo(() => (key === "skip" ? {} : { q: { query: makeFunctionReference<"query">(name), args: JSON.parse(key) } }), [name, key]);
   const result = (useQueries(queries as any) as Record<string, unknown>).q;
   const failed = result instanceof Error;
+  useEffect(() => {
+    if (result instanceof Error) report(result);
+  }, [result]);
   const fresh = failed ? undefined : (result as T | undefined);
 
   const last = useRef<T | undefined>(undefined);

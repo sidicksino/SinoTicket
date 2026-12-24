@@ -99,6 +99,14 @@
         {
           "style": "dark"
         }
+      ],
+      [
+        "@sentry/react-native",
+        {
+          "url": "https://sentry.io/",
+          "organization": "sino-h7",
+          "project": "sinoticket-app"
+        }
       ]
     ],
     "experiments": {

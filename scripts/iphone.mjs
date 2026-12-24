@@ -5,12 +5,18 @@
  * - It may not sign push notifications. So the app does not ask for them.
  * - Its signature is good for 7 days. Expo only asks Apple for a new one while the Xcode project names no team.
  *
+ * Sentry shows our own lines of code in an error once the build has sent it the map of them. That needs
+ * SENTRY_AUTH_TOKEN in .env.local. Without it the build would stop, so then the map is not sent.
+ *
  * npm run iphone -- "Name of the iPhone" skips the question which phone to use.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const expo = (...args) => spawnSync("npx", ["expo", ...args], { stdio: "inherit" }).status ?? 1;
+
+const token = process.env.SENTRY_AUTH_TOKEN || (existsSync(".env.local") && /^SENTRY_AUTH_TOKEN=\S/m.test(readFileSync(".env.local", "utf8")));
+if (!token) process.env.SENTRY_DISABLE_AUTO_UPLOAD = "true";
 
 if (!existsSync("ios") && expo("prebuild", "--platform", "ios") !== 0) process.exit(1);
 

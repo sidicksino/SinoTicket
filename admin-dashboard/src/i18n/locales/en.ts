@@ -467,7 +467,7 @@ const en = {
     terms: "Terms",
     pages: "Pages",
     language: "Language",
-    updated: "Last changed: 23 December 2026",
+    updated: "Last changed: 24 December 2026",
     contact: "Write to us",
     organisers: "For organisers",
   },

@@ -466,7 +466,7 @@ const fr: Texts = {
     terms: "Conditions",
     pages: "Pages",
     language: "Langue",
-    updated: "Dernière modification : 23 décembre 2026",
+    updated: "Dernière modification : 24 décembre 2026",
     contact: "Nous écrire",
     organisers: "Pour les organisateurs",
   },
