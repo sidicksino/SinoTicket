@@ -12,6 +12,8 @@ const en = {
   hero: {
     title: "Your seat is waiting",
     text: "Concerts, matches, festivals: everything on in Chad. Choose your seat, and keep the ticket in your phone.",
+    get: "Get the app",
+    soon: "Coming soon",
     see: "See what’s on",
     picture: "A strip of tickets in 3D: a concert, a derby, a dance festival, a conference and a fashion show. Drag it to pull it along.",
   },
@@ -53,6 +55,8 @@ const fr: typeof en = {
   hero: {
     title: "Votre place vous attend",
     text: "Concerts, matchs, festivals\u00a0: tout ce qui se passe au Tchad. Choisissez votre siège et gardez le billet dans votre téléphone.",
+    get: "Télécharger l’app",
+    soon: "Bientôt disponible",
     see: "Voir l’affiche",
     picture: "Une bande de billets en 3D\u00a0: un concert, un derby, un festival de danse, une conférence et un défilé. Faites-la glisser pour la dérouler.",
   },

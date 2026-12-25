@@ -11,6 +11,7 @@ import type { Journey, SlotName, Slots } from "../../three/journey";
 import { UprightTicket } from "../UprightTicket";
 import { buttonLook } from "../ui/Button";
 import { PosterTitle } from "../ui/Poster";
+import { GetApp } from "./GetApp";
 
 const SEAT = 12;
 
@@ -86,10 +87,13 @@ export function Way({ text, header }: { text: LandingTexts; header: ReactNode })
               {text.hero.title}
             </PosterTitle>
             <p className="mt-6 max-w-[500px] text-lg font-medium sm:text-xl">{text.hero.text}</p>
-            <a href="#on" className={buttonLook("solid", "lg", "pointer-events-auto mt-6")}>
-              {text.hero.see}
-              <ArrowDown size={19} strokeWidth={2.4} aria-hidden />
-            </a>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <GetApp text={text.hero} className="pointer-events-auto" />
+              <a href="#on" className={buttonLook("quiet", "lg", "pointer-events-auto")}>
+                {text.hero.see}
+                <ArrowDown size={19} strokeWidth={2.4} aria-hidden />
+              </a>
+            </div>
           </div>
           <Slot
             ref={slot("hero")}
