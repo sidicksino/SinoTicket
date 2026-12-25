@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { SOLD } from "./rules";
 import { refused, SECOND, town, wait, type Person, type Town } from "./test.setup";
@@ -249,4 +249,26 @@ describe("adding an organiser", () => {
     expect((await rowOf(t, "amina")).role).toBe("member");
     expect(await waiting(admin)).toEqual(["amina@example.com"]);
   });
+});
+
+test("the placeholder admin of the demo data hands everything over, and only to an admin", async () => {
+  const { t, admin, addEvent, venue } = await town();
+  await addEvent("Concert", []);
+  const placeholder = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("users", { user_id: "seed_admin_001", email: "admin@sinoticket.com", name: "Sino Admin", is_verified: true, push_tokens: [], preferences: {} });
+    await ctx.db.patch(venue, { admin_id: id });
+    for (const event of await ctx.db.query("events").collect()) await ctx.db.patch(event._id, { admin_id: id });
+    return id;
+  });
+  const boss = await rowOf(t, "admin");
+  const buyer = await rowOf(t, "amina");
+  await t.run(async (ctx) => {
+    await ctx.db.patch(boss._id, { email: "boss@example.com", is_verified: true, role: "Admin" });
+    await ctx.db.patch(buyer._id, { email: "amina@example.com", is_verified: true });
+  });
+  await expect(t.mutation(internal.seed.handOver, { admin_email: "amina@example.com" })).rejects.toThrow("not an admin");
+  expect(await t.mutation(internal.seed.handOver, { admin_email: "boss@example.com" })).toEqual({ events: 1, venues: 1 });
+  expect((await admin.query(api.events.managed, {})).events[0].owner?._id).toBe(boss._id);
+  expect(await t.run((ctx) => ctx.db.get(placeholder))).toBeNull();
+  expect(await t.mutation(internal.seed.handOver, { admin_email: "boss@example.com" })).toEqual({ events: 0, venues: 0 });
 });

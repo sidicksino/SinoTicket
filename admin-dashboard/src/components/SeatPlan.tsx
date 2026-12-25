@@ -13,14 +13,14 @@ const AISLE = 0.55;
 const depth = (row: number) => 0.84 + 0.16 * Math.min(1, row / 7);
 
 /** The stage in 3D, with the title of the event on its screen. */
-export function Stage({ title, paper, width }: { title: string; paper: Paper; width: number }) {
+export function Stage({ title, paper, width, as = "p" }: { title: string; paper: Paper; width: number; as?: "h2" | "p" }) {
   const height = width / ratio.stage;
   const inner = { width: (stageScreen.right - stageScreen.left) * width, height: (stageScreen.bottom - stageScreen.top) * height };
   return (
     <div className="relative mx-auto" style={{ width, height }}>
       <img src={stagePicture(paper)} alt="" className="size-full" />
       <div className="absolute grid place-items-center text-[#16141a]" style={{ left: stageScreen.left * width, top: stageScreen.top * height, ...inner }}>
-        <PosterTitle as="p" width={inner.width - 28} maxHeight={inner.height - 26} maxLines={3}>
+        <PosterTitle as={as} width={inner.width - 28} maxHeight={inner.height - 26} maxLines={3}>
           {title}
         </PosterTitle>
       </div>

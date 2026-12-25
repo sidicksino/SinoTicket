@@ -170,6 +170,12 @@ npx convex run seed:run
 
 > The seed script **deletes** existing venues, sections, seats, events, reservations, tickets and payments first. Don't run it against real data.
 
+The demo halls and events belong to a placeholder called "Sino Admin". Once you are an admin yourself, take them over, which also removes the placeholder:
+
+```bash
+npx convex run seed:handOver '{"admin_email":"you@example.com"}'
+```
+
 ### 4. Run the app
 
 Build the development client once:

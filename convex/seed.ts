@@ -1,9 +1,11 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
-import { randomHex, userByEmail } from "./lib";
+import { isAdminRole, randomHex, userByEmail } from "./lib";
 
 const DAY = 24 * 60 * 60 * 1000;
 const SEATS_PER_SECTION = 40;
+/** Not a Clerk id: nobody can sign in with it. */
+const PLACEHOLDER = "seed_admin_001";
 
 const VENUES = [
   {
@@ -150,7 +152,7 @@ export const run = internalMutation({
     if (!admin) {
       if (admin_email) throw new Error(`No user with email ${admin_email}. Sign in once first.`);
       const id = await ctx.db.insert("users", {
-        user_id: "seed_admin_001",
+        user_id: PLACEHOLDER,
         email,
         name: "Sino Admin",
         is_verified: true,
@@ -205,5 +207,29 @@ export const run = internalMutation({
       seats: VENUES.length * 3 * SEATS_PER_SECTION,
       events: EVENTS.length,
     };
+  },
+});
+
+/**
+ * Gives everything the placeholder admin of the demo data owns to a real admin, and removes the placeholder.
+ *
+ *   npx convex run seed:handOver '{"admin_email":"you@example.com"}'
+ */
+export const handOver = internalMutation({
+  args: { admin_email: v.string() },
+  handler: async (ctx, { admin_email }) => {
+    const admin = await userByEmail(ctx, admin_email);
+    if (!admin || !isAdminRole(admin.role ?? "")) throw new Error(`${admin_email} is not an admin.`);
+    const placeholder = await ctx.db
+      .query("users")
+      .withIndex("by_user_id", (q) => q.eq("user_id", PLACEHOLDER))
+      .unique();
+    if (!placeholder) return { events: 0, venues: 0 };
+    const events = await ctx.db.query("events").withIndex("by_admin", (q) => q.eq("admin_id", placeholder._id)).collect();
+    const venues = await ctx.db.query("venues").withIndex("by_admin", (q) => q.eq("admin_id", placeholder._id)).collect();
+    for (const doc of [...events, ...venues]) await ctx.db.patch(doc._id, { admin_id: admin._id });
+    // Nobody can sign in as the placeholder, so nothing else belongs to it.
+    await ctx.db.delete(placeholder._id);
+    return { events: events.length, venues: venues.length };
   },
 });

@@ -1,12 +1,13 @@
 import { ArrowRight, Armchair, Check, ChevronRight, LayoutGrid, MapPin, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { paperOf } from "../brand/tokens";
+import { paperOf, type Paper } from "../brand/tokens";
 import { Page } from "../components/AdminLayout";
 import { RevenueChart, type MonthSales } from "../components/RevenueChart";
+import { Stage } from "../components/SeatPlan";
 import { DateLeaf, Meter, Sold } from "../components/ui/Bits";
 import { buttonLook } from "../components/ui/Button";
-import { PosterText, PosterTitle } from "../components/ui/Poster";
+import { PosterText } from "../components/ui/Poster";
 import { Print } from "../components/ui/Print";
 import { Bone, Failed } from "../components/ui/States";
 import { OnPaper } from "../context/ThemeContext";
@@ -14,7 +15,7 @@ import { useTitle, useTranslation } from "../i18n";
 import { api } from "../lib/api";
 import { isOver, matters, places, rounded, share, sold, worth, type EventRow, type Matter, type Section as Part, type Venue } from "../lib/events";
 import { money, number } from "../lib/format";
-import { useMedia } from "../lib/hooks";
+import { useWidth } from "../lib/hooks";
 import { useEvents, useLive, useSections, useVenues } from "../lib/live";
 import { mayChange, useMe } from "../lib/me";
 import { distance, useWhen } from "../lib/when";
@@ -49,7 +50,7 @@ export default function DashboardHome() {
   return (
     <>
       <h1 className="sr-only">{t.home.title}</h1>
-      {!coming ? <Bone className="h-[430px] rounded-none md:h-[388px]" /> : coming[0] ? <Next event={coming[0]} /> : <NothingOn />}
+      {!coming ? <Bone className="h-[500px] rounded-none" /> : coming[0] ? <Next event={coming[0]} /> : <NothingOn />}
       <Page className="grid gap-x-10 gap-y-10 room:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-9">
           <Section title={t.home.matters}>
@@ -87,87 +88,107 @@ const Bones = () => (
   </div>
 );
 
-/** The next event, on its own paper: what is sold is the biggest thing after its name. */
+const CROWD = { tile: 560, roomy: 200, narrow: 130 };
+
+/** One concert across the whole page: the stage with a title on its screen, the crowd before it, and in the dark at their feet what there is to know and do. */
+function Concert({ paper, title, over, children }: { paper: Paper; title: string; over?: ReactNode; children: ReactNode }) {
+  const [box, width] = useWidth<HTMLDivElement>();
+  const roomy = width >= 640;
+  const stage = Math.min(width - (roomy ? 64 : 20), 700);
+  const crowd = roomy ? CROWD.roomy : CROWD.narrow;
+  const tiles = Math.ceil(width / (CROWD.tile - 80) / 2) * 2 + 1;
+  return (
+    <section className="overflow-hidden">
+      <OnPaper paper={paper}>
+        <div ref={box} className="relative" style={{ paddingBottom: crowd * 0.5, minHeight: 330 }}>
+          <div className="flex min-h-14 flex-wrap items-center justify-center gap-x-5 px-5 pt-5 pb-3 text-center text-lg font-semibold">{over}</div>
+          {width > 0 && (
+            <>
+              <Stage as="h2" title={title} paper={paper} width={stage} />
+              {/* The pieces overlap and fade into each other, so that no edge shows: one is there in full before the other goes. */}
+              <div aria-hidden className="absolute inset-x-0 -bottom-px flex justify-center overflow-hidden">
+                {Array.from({ length: tiles }, (_, i) => (
+                  <div key={i} className="-mx-10 shrink-0 mask-l-from-[calc(100%-50px)] mask-l-to-100% mask-r-from-[calc(100%-30px)] mask-r-to-100%" style={{ width: CROWD.tile }}>
+                    <Print height={crowd} />
+                  </div>
+                ))}
+                <div className="absolute inset-x-0 bottom-0 h-1/4 bg-linear-to-t from-(--ink) to-transparent" />
+              </div>
+            </>
+          )}
+        </div>
+      </OnPaper>
+      <div className="in-house bg-(--ink)">
+        <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-x-12 gap-y-6 px-5 pt-3 pb-8 sm:px-8 room:flex-row room:items-center room:justify-between">{children}</div>
+      </div>
+    </section>
+  );
+}
+
+/** The next event on its own stage: what is sold is the biggest thing after its name. */
 function Next({ event }: { event: EventRow }) {
   const { t, f } = useTranslation();
   const when = useWhen();
-  const roomy = useMedia("(min-width: 768px)");
   const total = places(event);
   const gone = sold(event);
   const section = event.ticket_categories.find((k) => k.section_id)?.section_id;
   return (
-    <OnPaper paper={paperOf(event.category)} className="relative overflow-hidden">
-      {roomy && (
-        <div className="absolute right-0 bottom-0 w-[38%] max-w-[470px]">
-          <Print src={event.imageUrl} category={event.category} seed={event._id} height={404} melt={90} />
-          {/* The picture comes out of the paper, next to the words. */}
-          <div aria-hidden className="absolute inset-y-0 left-0 w-20 bg-linear-to-r from-ground to-transparent" />
-        </div>
-      )}
-      <div className="relative mx-auto flex w-full max-w-[1240px] flex-col px-5 pt-7 pb-8 sm:px-8 md:min-h-[388px] md:justify-between md:pr-[40%]">
-        <div>
-          <p className="flex flex-wrap gap-x-5 gap-y-1 text-lg font-semibold">
-            <span>{when(event)}</span>
-            <span>
-              {f.posterDay(event.date)}, {f.time(event.date)}
-            </span>
-          </p>
-          <PosterTitle as="h2" maxLines={2} maxCap={roomy ? 76 : 60} className="mt-4">
-            {event.title}
-          </PosterTitle>
-          <p className="mt-4 text-lg font-semibold">{event.venue_id?.name ?? t.events.noVenue}</p>
-        </div>
-        {!roomy && <Print src={event.imageUrl} category={event.category} seed={event._id} height={150} melt={46} className="mt-1" />}
-        <div className="mt-6 max-w-[560px]">
-          {total > 0 ? (
-            <>
-              <div className="mb-3 flex items-end justify-between gap-x-5 gap-y-2">
-                <div className="flex items-end gap-3.5">
-                  <PosterText cap={42} cut={85}>
-                    {f.percent(rounded(share(gone, total)))}
-                  </PosterText>
-                  <span className="figures pb-px leading-tight font-semibold">{t.home.ofSeats(number(total))}</span>
-                </div>
-                <span className="figures pb-px text-right leading-tight font-semibold max-sm:hidden">{t.home.soldFor(money(worth(event)))}</span>
+    <Concert
+      paper={paperOf(event.category)}
+      title={event.title}
+      over={
+        <>
+          <span>{when(event)}</span>
+          <span>
+            {f.posterDay(event.date)}, {f.time(event.date)}
+          </span>
+          <span>{event.venue_id?.name ?? t.events.noVenue}</span>
+        </>
+      }
+    >
+      <div className="min-w-0 flex-1 room:max-w-[640px]">
+        {total > 0 ? (
+          <>
+            <div className="mb-3 flex items-end justify-between gap-x-5 gap-y-2">
+              <div className="flex items-end gap-3.5">
+                <PosterText cap={42} cut={85}>
+                  {f.percent(rounded(share(gone, total)))}
+                </PosterText>
+                <span className="figures pb-px leading-tight font-semibold">{t.home.ofSeats(number(total))}</span>
               </div>
-              <Meter part={gone} whole={total} thick />
-            </>
-          ) : (
-            <p className="font-semibold">{t.events.noTickets}</p>
-          )}
-          <div className="mt-6 flex flex-wrap gap-2">
-            <Link to={`/events/${event._id}`} className={buttonLook()}>
-              {t.home.open}
-            </Link>
-            {section && (
-              <Link to={`/seats?section=${section}&event=${event._id}`} className={buttonLook("quiet")}>
-                <Armchair size={18} strokeWidth={2.3} aria-hidden />
-                {t.home.seats}
-              </Link>
-            )}
-          </div>
-        </div>
+              <span className="figures pb-px text-right leading-tight font-semibold max-sm:hidden">{t.home.soldFor(money(worth(event)))}</span>
+            </div>
+            <Meter part={gone} whole={total} thick />
+          </>
+        ) : (
+          <p className="text-lg font-semibold">{t.events.noTickets}</p>
+        )}
       </div>
-    </OnPaper>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        <Link to={`/events/${event._id}`} className={buttonLook()}>
+          {t.home.open}
+        </Link>
+        {section && (
+          <Link to={`/seats?section=${section}&event=${event._id}`} className={buttonLook("quiet")}>
+            <Armchair size={18} strokeWidth={2.3} aria-hidden />
+            {t.home.seats}
+          </Link>
+        )}
+      </div>
+    </Concert>
   );
 }
 
 function NothingOn() {
   const { t } = useTranslation();
   return (
-    <OnPaper paper="azur" className="relative overflow-hidden">
-      <Print height={300} melt={80} className="absolute right-0 bottom-0 w-[42%] max-w-[520px] max-md:hidden" />
-      <div className="relative mx-auto w-full max-w-[1240px] px-5 py-10 sm:px-8 md:py-16 md:pr-[45%]">
-        <PosterTitle as="h2" maxLines={2} maxCap={76}>
-          {t.home.noNext}
-        </PosterTitle>
-        <p className="mt-5 max-w-md text-lg font-medium">{t.home.noNextText}</p>
-        <Link to="/events/new" className={buttonLook("solid", "lg", "mt-6")}>
-          <Plus size={19} strokeWidth={2.5} aria-hidden />
-          {t.events.create}
-        </Link>
-      </div>
-    </OnPaper>
+    <Concert paper="azur" title={t.home.noNext}>
+      <p className="max-w-lg text-lg font-medium">{t.home.noNextText}</p>
+      <Link to="/events/new" className={buttonLook("solid", "lg", "shrink-0 max-room:self-start")}>
+        <Plus size={19} strokeWidth={2.5} aria-hidden />
+        {t.events.create}
+      </Link>
+    </Concert>
   );
 }
 
