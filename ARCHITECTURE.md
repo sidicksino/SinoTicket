@@ -457,7 +457,7 @@ erDiagram
 ```js
 { section_id (->Section), number, status: ['available','reserved','booked'] }
 ```
-> Per-event availability is computed by `seats.list` from tickets and active reservations; the stored `status` is only an admin override.
+> Per-event availability is computed by `seats.list` from tickets and active reservations. The stored `status` is set by whoever manages the hall: a seat that is not `available` can't be reserved for any event there (`by_hand` in the answer).
 ```js
 ```
 

@@ -366,7 +366,7 @@ const fr: Texts = {
     clearAction: (n) => `Supprimer ${s(n, "place", "places")}`,
     cleared: "Places supprimées",
     setState: "État de cette place",
-    stateNote: "L’application n’en tient pas encore compte : les acheteurs peuvent toujours choisir cette place.",
+    stateNote: "Les acheteurs ne peuvent choisir que les places libres. Cela vaut pour tous les événements de ce lieu.",
     liveNote: (event) => `En direct, pour ${event}`,
     pick: "Cliquez sur une place pour changer son état.",
     locked: (name) => `Ces places sont gérées par ${name}.`,

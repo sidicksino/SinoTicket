@@ -248,3 +248,42 @@ test("one seat is never sold twice", async () => {
   expect(await t.run((ctx) => ctx.db.query("tickets").collect())).toHaveLength(1);
   expect(await t.run((ctx) => ctx.db.query("payments").collect())).toHaveLength(1);
 });
+
+describe("a seat the hall keeps out of the sale", () => {
+  const setUp = async () => {
+    const all = await town();
+    const floor = await all.addSection("Floor");
+    const event = await all.addEvent("Concert", [{ name: "Standard", price: 1000, quantity: 12, section: floor }]);
+    const seats = await all.seatsOf(floor);
+    const mark = (id: (typeof seats)[number], status: "available" | "reserved" | "booked") => all.admin.mutation(api.seats.update, { id, status });
+    const seen = async (id: (typeof seats)[number], event_id?: string) => {
+      const { status, by_hand } = (await all.t.query(api.seats.list, { section_id: floor, event_id })).seats.find((s) => s._id === id)!;
+      return [status, by_hand];
+    };
+    return { ...all, event, seats, mark, seen };
+  };
+
+  test("is shown as gone and can't be held, until it is given back", async () => {
+    const { amina, hold, event, seats, mark, seen } = await setUp();
+    for (const status of ["reserved", "booked"] as const) {
+      await mark(seats[0], status);
+      expect(await seen(seats[0], event._id)).toEqual([status, true]);
+      expect(await seen(seats[0])).toEqual([status, true]);
+      await refused(hold(amina, event._id, seats[0]), REFUSED.taken);
+    }
+    expect(await seen(seats[1], event._id)).toEqual(["available", false]);
+    await mark(seats[0], "available");
+    expect(await seen(seats[0], event._id)).toEqual(["available", false]);
+    await hold(amina, event._id, seats[0]);
+  });
+
+  test("stays with whoever was already holding or had bought it", async () => {
+    const { amina, bob, hold, pay, event, seats, mark, seen } = await setUp();
+    const held = await hold(amina, event._id, seats[0]);
+    await mark(seats[0], "booked");
+    expect(await seen(seats[0], event._id)).toEqual(["reserved", false]);
+    await refused(hold(bob, event._id, seats[0]), REFUSED.taken);
+    await pay(amina, held);
+    expect(await seen(seats[0], event._id)).toEqual(["booked", false]);
+  });
+});

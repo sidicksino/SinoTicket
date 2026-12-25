@@ -25,7 +25,7 @@ import { reason } from "../lib/when";
 
 type Stored = "available" | "reserved" | "booked";
 const look: Record<Stored, SeatState> = { available: "free", reserved: "held", booked: "taken" };
-type Answer = { total: number; seats: { _id: string; number: number; status: Stored }[] };
+type Answer = { total: number; seats: { _id: string; number: number; status: Stored; by_hand?: boolean }[] };
 
 /** How many seats are on screen at once. Larger sections come in groups. */
 const GROUP = 400;
@@ -137,14 +137,13 @@ function Plan({ section, event, mine, owner, onAdd }: { section: Section; event?
   const s = t.seats;
   const [group, setGroup] = useState(1);
   const [chosen, setChosen] = useState<string | null>(null);
-  /** What was set here. The backend keeps it, but does not send it back with the list. */
-  const [set, setSet] = useState<Record<string, Stored>>({});
   const [box, width] = useWidth<HTMLDivElement>();
   const live = useLive<Answer>(api.seats.list, { section_id: section._id, page: group, limit: GROUP, ...(event ? { event_id: event._id } : {}) });
   const total = live.data?.total ?? 0;
   const paper: Paper = event ? paperOf(event.category) : "azur";
-  const seats: Seat[] = (live.data?.seats ?? []).map((x) => ({ id: x._id, number: x.number, state: look[x.status !== "available" ? x.status : (set[x._id] ?? "available")] }));
+  const seats: Seat[] = (live.data?.seats ?? []).map((x) => ({ id: x._id, number: x.number, state: look[x.status] }));
   const seat = seats.find((x) => x.id === chosen);
+  const answered = live.data?.seats.find((x) => x._id === chosen);
   const counts = { free: 0, held: 0, taken: 0 };
   for (const x of seats) counts[x.state]++;
 
@@ -217,7 +216,7 @@ function Plan({ section, event, mine, owner, onAdd }: { section: Section; event?
             ) : !seat ? (
               <p className="text-soft">{s.pick}</p>
             ) : (
-              <Inspector key={seat.id} seat={seat} paper={paper} byEvent={!!event && live.data?.seats.find((x) => x._id === seat.id)?.status !== "available"} onSet={(status) => setSet((old) => ({ ...old, [seat.id]: status }))} />
+              <Inspector key={seat.id} seat={seat} paper={paper} byEvent={answered?.status !== "available" && !answered?.by_hand} />
             )}
           </div>
         </div>
@@ -226,7 +225,7 @@ function Plan({ section, event, mine, owner, onAdd }: { section: Section; event?
   );
 }
 
-function Inspector({ seat, paper, byEvent, onSet }: { seat: Seat; paper: Paper; byEvent: boolean; onSet: (status: Stored) => void }) {
+function Inspector({ seat, paper, byEvent }: { seat: Seat; paper: Paper; byEvent: boolean }) {
   const { t } = useTranslation();
   const s = t.seats;
   const [busy, setBusy] = useState(false);
@@ -239,8 +238,7 @@ function Inspector({ seat, paper, byEvent, onSet }: { seat: Seat; paper: Paper; 
     setProblem(null);
     const done = await call(convex.mutation(api.seats.update, { id: seat.id, status }));
     setBusy(false);
-    if (done.success) onSet(status);
-    else setProblem(reason(done.message, t));
+    if (!done.success) setProblem(reason(done.message, t));
   };
 
   return (

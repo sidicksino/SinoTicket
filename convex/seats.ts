@@ -16,8 +16,9 @@ const BATCH = 1000;
 const MAX_GENERATE = 50000;
 
 /**
- * Seats of a section, ordered by number. With event_id, each seat's status is
- * computed for that event (booked > reserved > available) and updates live.
+ * Seats of a section, ordered by number. With event_id, a ticket or a live hold for
+ * that event comes first. Otherwise a seat has the state its hall gave it, and
+ * `by_hand` says so when that keeps it from being sold.
  */
 export const list = query({
   args: {
@@ -48,6 +49,7 @@ export const list = query({
     const shaped = await Promise.all(
       seats.map(async (seat) => {
         let status: "available" | "reserved" | "booked" = "available";
+        let by_hand = false;
         if (eventId) {
           const ticket = await ctx.db
             .query("tickets")
@@ -67,7 +69,11 @@ export const list = query({
             }
           }
         }
-        return { ...stamp(seat), status };
+        if (status === "available" && seat.status !== "available") {
+          status = seat.status;
+          by_hand = true;
+        }
+        return { ...stamp(seat), status, by_hand };
       }),
     );
 
@@ -115,6 +121,7 @@ export const clearSection = action({
   },
 });
 
+/** Owner of the venue: keep a seat out of the sale, or give it back. This counts for every event in the hall. */
 export const update = mutation({
   args: { id: v.id("seats"), status: seatStatus },
   handler: async (ctx, { id, status }) => {

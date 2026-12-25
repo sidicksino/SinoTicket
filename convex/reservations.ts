@@ -39,7 +39,7 @@ export const reserve = mutation({
   },
   handler: async (ctx, { event_id, seat_id, category_id }) => {
     const user = await requireUser(ctx);
-    const { event, kind } = await offer(ctx, { event_id, seat_id, category_id });
+    const { event, seat, kind } = await offer(ctx, { event_id, seat_id, category_id });
 
     const now = Date.now();
     const ticket = await ctx.db
@@ -54,6 +54,8 @@ export const reserve = mutation({
     ).find((r) => r.status === "Active" && r.expires_at > now);
 
     if (ticket || (hold && hold.user_id !== user._id)) fail(REFUSED.taken);
+    // Kept out of the sale by the hall. Whoever held it before that may still pay for it.
+    if (!hold && seat.status !== "available") fail(REFUSED.taken);
 
     if (!hold) {
       const mine = await ctx.db

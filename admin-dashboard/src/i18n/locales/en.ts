@@ -367,7 +367,7 @@ const en = {
     clearAction: (n: number) => `Delete ${s(n, "seat", "seats")}`,
     cleared: "Seats deleted",
     setState: "State of this seat",
-    stateNote: "The app does not look at this yet: buyers can still choose this seat.",
+    stateNote: "Buyers can only choose free seats. This counts for every event in this venue.",
     liveNote: (event: string) => `Live, for ${event}`,
     pick: "Click a seat to change its state.",
     locked: (name: string) => `Only ${name} can change these seats.`,
