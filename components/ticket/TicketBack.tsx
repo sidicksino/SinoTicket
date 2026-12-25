@@ -21,7 +21,7 @@ type Props = {
 };
 
 /** The word that comes down on the code the moment it is scanned. */
-function Stamp({ width, on }: { width: number; on: boolean }) {
+export function Stamp({ width, on }: { width: number; on: boolean }) {
   const { t } = useTranslation();
   const still = useReducedMotion();
   // One that was there from the start is simply there.

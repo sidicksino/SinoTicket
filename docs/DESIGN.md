@@ -110,7 +110,7 @@ Short, and only where it explains something. A page has at most one such moment.
 | Category | The colour of the paper runs into the new one |
 | Seat map | A seat gives way under your finger and turns the colour of the event |
 | Payment done | The ticket comes out of the printer line by line, and you pull it off |
-| Wallet | The ticket turns over to its code. The code opens by itself from three hours before the start |
+| Wallet | The ticket turns over to its code. The code opens by itself from three hours before the start. Saved to your photos, it is a long ticket lying down, three times as long as it is high, with the code on the stub (`LongTicket`) |
 | At the door | "You're in" is stamped on the ticket the moment it is scanned |
 
 - Everything a finger moves is on a spring and can be caught again halfway.

@@ -38,7 +38,7 @@ export const LINE = 21;
 const CAP = 26;
 
 /** Words over a value, both in the ink of the ticket. */
-function Fact({ name, value, width, align = "left" }: { name: string; value: string; width: number; align?: "left" | "right" }) {
+export function Fact({ name, value, width, align = "left" }: { name: string; value: string; width: number; align?: "left" | "right" }) {
   const letters = fitLine(value, CAP, width);
   return (
     <View accessible accessibilityLabel={`${name}: ${value}`} style={{ width, gap: 7, alignItems: align === "left" ? "flex-start" : "flex-end" }}>

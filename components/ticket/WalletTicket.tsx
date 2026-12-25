@@ -3,9 +3,8 @@ import type { Tilt } from "@/hooks/useTilt";
 import { sectionOf, type MyTicket } from "@/lib/events";
 import { ticketPath } from "@/theme/ticketPath";
 import { Canvas, Group, LinearGradient, Rect, vec } from "@shopify/react-native-skia";
-import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View, type ViewInstance } from "react-native";
+import { StyleSheet } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, useReducedMotion, type SharedValue } from "react-native-reanimated";
 import { TicketBack } from "./TicketBack";
 import { STUB, TicketFront } from "./TicketFront";
@@ -49,12 +48,10 @@ type Props = {
   tilt: Tilt;
   code: boolean;
   onPress: () => void;
-  /** The back, to make a picture of it. */
-  back?: Ref<ViewInstance>;
 };
 
 /** One of your tickets. It leans with the phone, and turns over to show the code for the door. */
-export function WalletTicket({ ticket, index, width, height, step, x, side, tilt, code, onPress, back }: Props) {
+export function WalletTicket({ ticket, index, width, height, step, x, side, tilt, code, onPress }: Props) {
   const { t } = useTranslation();
   const still = useReducedMotion();
   // -1: waiting on the right. 0: in your hand. 1: gone past on the left.
@@ -110,9 +107,7 @@ export function WalletTicket({ ticket, index, width, height, step, x, side, tilt
           {!still && <Light width={width} height={height} tilt={tilt} />}
         </Animated.View>
         <Animated.View style={[StyleSheet.absoluteFill, reverse]}>
-          <View ref={back} collapsable={false}>
-            <TicketBack event={event} section={section} seat={seat} code={ticket.qr_code} used={ticket.status === "Used"} width={width} height={height} />
-          </View>
+          <TicketBack event={event} section={section} seat={seat} code={ticket.qr_code} used={ticket.status === "Used"} width={width} height={height} />
         </Animated.View>
       </Press>
     </Animated.View>

@@ -1,3 +1,4 @@
+import { LongTicket } from "@/components/ticket/LongTicket";
 import { WalletTicket } from "@/components/ticket/WalletTicket";
 import { Button, RoundButton } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -9,7 +10,7 @@ import { useBright } from "@/hooks/useBright";
 import { useTabArea } from "@/hooks/useTabArea";
 import { useTilt } from "@/hooks/useTilt";
 import { api, useLiveQuery } from "@/lib/convex";
-import { byDate, hasPassed, isAtHand, isDoorTime, whenLabel, type MyTicket } from "@/lib/events";
+import { byDate, hasPassed, isAtHand, isDoorTime, sectionOf, whenLabel, type MyTicket } from "@/lib/events";
 import { good, wrong } from "@/lib/haptics";
 import { layoutPoster } from "@/theme/poster";
 import { GUTTER } from "@/theme/tokens";
@@ -156,14 +157,14 @@ function Hand({ tickets }: { tickets: MyTicket[] }) {
     return () => clearTimeout(go);
   }, [following, step, list]);
 
-  const back = useRef<ViewInstance>(null);
+  const long = useRef<ViewInstance>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<(Notice & { of: string }) | null>(null);
   const save = async () => {
     setSaving(true);
     try {
       const { granted } = await requestPermissionsAsync(true);
-      const uri = await captureRef(back, { format: "png", quality: 1 });
+      const uri = await captureRef(long, { format: "png", quality: 1 });
       if (granted) {
         await Asset.create(uri);
         good();
@@ -187,6 +188,12 @@ function Hand({ tickets }: { tickets: MyTicket[] }) {
 
   return (
     <Screen onLayout={(e) => setHeight(e.nativeEvent.layout.height)} style={room}>
+      {/* What the save button makes a picture of. It waits beside the page, where nobody sees it. */}
+      {code && (
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.beside, { left: width }]}>
+          <LongTicket key={ticket._id} ref={long} event={event} section={sectionOf(ticket, t)} seat={String(ticket.seat_id?.number ?? "–")} code={ticket.qr_code} used={used} />
+        </View>
+      )}
       <PosterTitle width={block} {...TITLE} style={styles.title}>
         {t("wallet.title")}
       </PosterTitle>
@@ -208,7 +215,6 @@ function Hand({ tickets }: { tickets: MyTicket[] }) {
               tilt={tilt}
               code={code}
               onPress={turn}
-              back={i === index ? back : undefined}
             />
           )}
           getItemLayout={(_, i) => ({ length: step, offset: edge + step * i, index: i })}
@@ -251,6 +257,7 @@ function Hand({ tickets }: { tickets: MyTicket[] }) {
 }
 
 const styles = StyleSheet.create({
+  beside: { position: "absolute", top: 0 },
   title: { marginLeft: GUTTER, marginBottom: 16 },
   centre: { flex: 1, justifyContent: "center", alignItems: "center" },
   foot: { height: FOOT, paddingTop: 12, gap: 10 },
