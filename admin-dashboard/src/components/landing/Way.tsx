@@ -1,4 +1,3 @@
-import { ArrowDown } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import heroStill from "../../assets/3d/hero/strip.webp";
 import { stagePicture } from "../../brand/pictures";
@@ -9,7 +8,6 @@ import { cn } from "../../lib/utils";
 import type { LandingTexts } from "../../pages/landingTexts";
 import type { Journey, SlotName, Slots } from "../../three/journey";
 import { UprightTicket } from "../UprightTicket";
-import { buttonLook } from "../ui/Button";
 import { PosterTitle } from "../ui/Poster";
 import { StoreBadge } from "./GetApp";
 
@@ -87,15 +85,9 @@ export function Way({ text, header }: { text: LandingTexts; header: ReactNode })
               {text.hero.title}
             </PosterTitle>
             <p className="mt-6 max-w-[500px] text-lg font-medium sm:text-xl">{text.hero.text}</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <div className="pointer-events-auto grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5 max-sm:w-full sm:flex sm:gap-3">
-                <StoreBadge store="ios" text={text.app} />
-                <StoreBadge store="android" text={text.app} />
-              </div>
-              <a href="#on" className={buttonLook("quiet", "lg", "pointer-events-auto h-[56px]")}>
-                {text.hero.see}
-                <ArrowDown size={19} strokeWidth={2.4} aria-hidden />
-              </a>
+            <div className="pointer-events-auto mt-6 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5 sm:flex sm:gap-3">
+              <StoreBadge store="ios" text={text.app} />
+              <StoreBadge store="android" text={text.app} />
             </div>
           </div>
           <Slot
