@@ -44,6 +44,12 @@ export default defineSchema({
     .index("by_user_id", ["user_id"])
     .index("by_email", ["email"]),
 
+  // Addresses that become an organiser's at their first sign-in, once Clerk has confirmed them.
+  invites: defineTable({
+    email: v.string(),
+    added_by: v.id("users"),
+  }).index("by_email", ["email"]),
+
   // One row per phone: its Expo push token, and the person signed in on it.
   push_tokens: defineTable({
     token: v.string(),
@@ -98,7 +104,8 @@ export default defineSchema({
     ),
   })
     .index("by_date", ["date"])
-    .index("by_venue", ["venue_id"]),
+    .index("by_venue", ["venue_id"])
+    .index("by_admin", ["admin_id", "date"]),
 
   reservations: defineTable({
     user_id: v.id("users"),
@@ -145,7 +152,9 @@ export default defineSchema({
     ),
     payment_method: paymentMethod,
     transaction_id: v.string(),
-  }).index("by_status", ["status"]),
+  })
+    .index("by_status", ["status"])
+    .index("by_event", ["event_id"]),
 
   notifications: defineTable({
     user_id: v.string(), // Clerk user id

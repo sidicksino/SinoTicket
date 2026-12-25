@@ -5,6 +5,7 @@ import { paperOf, papers } from "../../brand/tokens";
 import { useTranslation } from "../../i18n";
 import { places, rounded, share, sold, worth, type EventRow, type Section, type TicketKind } from "../../lib/events";
 import { money, number, shortMoney } from "../../lib/format";
+import { useMe } from "../../lib/me";
 import { useWhen } from "../../lib/when";
 import { Meter } from "../ui/Bits";
 import { Button, buttonLook, IconButton } from "../ui/Button";
@@ -24,6 +25,7 @@ type Props = { event?: EventRow; live: Live<unknown>; sections: Section[]; onClo
 export function EventSheet({ event, live, sections, onClose, onDelete }: Props) {
   const { t, f } = useTranslation();
   const when = useWhen();
+  const me = useMe();
 
   if (!event)
     return (
@@ -78,6 +80,7 @@ export function EventSheet({ event, live, sections, onClose, onDelete }: Props) 
               <MapPin size={18} strokeWidth={2.4} aria-hidden className="mt-0.5 shrink-0" />
               {event.venue_id ? `${event.venue_id.name}, ${event.venue_id.location}` : t.events.noVenue}
             </p>
+            {event.owner && event.owner._id !== me._id && <p className="mt-1 text-sm font-medium">{t.events.by(event.owner.name)}</p>}
           </div>
           <Print src={event.imageUrl} category={event.category} seed={event._id} height={220} melt={50} label={t.events.picture(event.title)} />
 

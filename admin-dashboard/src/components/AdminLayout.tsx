@@ -15,23 +15,24 @@ import { Shell } from "./ui/Dialog";
 import { OfflineNote } from "./ui/States";
 import { Toaster } from "./ui/Toaster";
 
-type Place = { to: string; icon: LucideIcon; name: Exclude<keyof Texts["nav"], "main" | "more" | "day" | "night" | "signOut"> };
+type Place = { admin?: boolean; to: string; icon: LucideIcon; name: Exclude<keyof Texts["nav"], "main" | "more" | "day" | "night" | "signOut"> };
 
 const work: Place[] = [
   { to: "/", icon: House, name: "home" },
   { to: "/events", icon: Megaphone, name: "events" },
   { to: "/tickets", icon: Ticket, name: "tickets" },
-  { to: "/users", icon: Users, name: "users" },
+  { to: "/users", icon: Users, name: "users", admin: true },
 ];
 const hall: Place[] = [
   { to: "/venues", icon: MapPin, name: "venues" },
   { to: "/sections", icon: LayoutGrid, name: "sections" },
   { to: "/seats", icon: Armchair, name: "seats" },
 ];
+const shown = (places: Place[], isAdmin: boolean) => places.filter((place) => isAdmin || !place.admin);
 const settings: Place = { to: "/settings", icon: Settings, name: "settings" };
 
 /** In the azur sheet beside the page: a row with a word on wide screens, an icon over a word on smaller ones. */
-function SideLink({ to, icon: Icon, name }: Place) {
+function SideLink({ to, icon: Icon, name }: Omit<Place, "admin">) {
   const { t } = useTranslation();
   return (
     <NavLink
@@ -60,8 +61,8 @@ function Side() {
     <OnPaper paper="azur" className="fixed inset-y-0 left-0 z-20 hidden w-24 flex-col overflow-y-auto px-2 py-4 md:flex desk:w-[232px] desk:px-4 desk:py-6">
       <img src={heroFacing} alt="SinoTicket" width={609} height={480} className="mx-auto mb-4 h-auto w-[72px] desk:mb-6 desk:w-[148px]" />
       <nav aria-label={t.nav.main} className="flex flex-1 flex-col gap-1">
-        {work.map((place) => (
-          <SideLink key={place.to} {...place} />
+        {shown(work, me.isAdmin).map(({ to, icon, name }) => (
+          <SideLink key={to} to={to} icon={icon} name={name} />
         ))}
         <div aria-hidden className="mx-3 my-2 h-[1.5px] shrink-0 bg-line" />
         {hall.map((place) => (
@@ -83,7 +84,7 @@ function Side() {
 }
 
 const tabs = [work[0], work[1], work[2], hall[0]];
-const others = [hall[1], hall[2], work[3], settings];
+const more = [hall[1], hall[2], work[3], settings];
 
 /** On a phone: the same floating bar as in the app, under the thumb. */
 function TabBar() {
@@ -91,6 +92,7 @@ function TabBar() {
   const { signOut } = useClerk();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const others = shown(more, useMe().isAdmin);
   const elsewhere = others.some((place) => pathname.startsWith(place.to)) || open;
   const look = (on: boolean) => cn("press flex flex-1 flex-col items-center gap-0.5 rounded-full py-2 text-[11.5px] font-semibold", on ? "bg-hollow text-accent" : "text-text");
   return (

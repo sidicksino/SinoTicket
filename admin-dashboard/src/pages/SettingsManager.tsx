@@ -9,7 +9,7 @@ import { Button } from "../components/ui/Button";
 import { Segments } from "../components/ui/Segments";
 import { useTheme } from "../context/ThemeContext";
 import { useTitle, useTranslation } from "../i18n";
-import { useMe } from "../lib/me";
+import { roleOf, useMe } from "../lib/me";
 
 function Rows({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
@@ -70,7 +70,7 @@ export default function SettingsManager() {
                 <p className="truncate text-sm text-soft">{me.email}</p>
               </div>
             </div>
-            <span className="shrink-0 text-soft">{t.users.admin}</span>
+            <span className="shrink-0 text-soft">{t.users[roleOf(me.role)]}</span>
           </div>
         </Rows>
 
@@ -83,12 +83,14 @@ export default function SettingsManager() {
           ))}
         </Rows>
 
-        <Rows title={s.inside}>
-          <Link to="/payment-methods" className={`${row} font-semibold hover:bg-raised`}>
-            {s.payments}
-            <ChevronRight size={19} strokeWidth={2.3} aria-hidden className="text-faint" />
-          </Link>
-        </Rows>
+        {me.isAdmin && (
+          <Rows title={s.inside}>
+            <Link to="/payment-methods" className={`${row} font-semibold hover:bg-raised`}>
+              {s.payments}
+              <ChevronRight size={19} strokeWidth={2.3} aria-hidden className="text-faint" />
+            </Link>
+          </Rows>
+        )}
 
         <Button kind="danger" size="lg" icon={LogOut} onClick={() => signOut()}>
           {s.signOut}

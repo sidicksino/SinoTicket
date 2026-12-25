@@ -12,6 +12,8 @@ export type EventRow = {
   venue_id: { _id: string; name: string; location: string; capacity: number } | null;
   artist_lineup: { name: string; time: string }[];
   ticket_categories: TicketKind[];
+  /** Who put it in. */
+  owner?: { _id: string; name: string } | null;
 };
 export type Venue = { _id: string; name: string; location: string; capacity: number; admin_id: { _id: string; name: string } | null };
 export type Section = {
@@ -50,8 +52,8 @@ export type Matter =
 const SLOW = 30;
 const SOON = 14;
 
-/** What stands in the way of selling, most pressing first. Everything here can be fixed in the dashboard. */
-export function matters(events: EventRow[], venues: Venue[], sections: Section[]): Matter[] {
+/** What stands in the way of selling, most pressing first. An event can use sections that are not its organiser's `own` to look after. */
+export function matters(events: EventRow[], venues: Venue[], sections: Section[], own = sections): Matter[] {
   const found: Matter[] = [];
   const byId = new Map(sections.map((s) => [s._id, s]));
   for (const event of events.filter((e) => !isOver(e))) {
@@ -69,7 +71,7 @@ export function matters(events: EventRow[], venues: Venue[], sections: Section[]
     if (days <= SOON && places(event) > 0 && share(sold(event), places(event)) < SLOW) found.push({ kind: "slow", event, days });
   }
   for (const venue of venues) if (!sections.some((s) => s.venue_id?._id === venue._id)) found.push({ kind: "noSections", venue });
-  for (const section of sections) {
+  for (const section of own) {
     const parent = sections.some((s) => s.parent_section_id === section._id);
     if (section.seat_count === 0 && !parent) found.push({ kind: "noSeats", section });
   }

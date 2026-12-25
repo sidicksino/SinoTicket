@@ -20,7 +20,7 @@ import { isOver, needed, type EventRow, type Section } from "../lib/events";
 import { number } from "../lib/format";
 import { useWidth } from "../lib/hooks";
 import { useEvents, useLive, useSections, useVenues } from "../lib/live";
-import { useMe } from "../lib/me";
+import { mayChange, useMe } from "../lib/me";
 import { reason } from "../lib/when";
 
 type Stored = "available" | "reserved" | "booked";
@@ -46,7 +46,7 @@ export default function SeatsManager() {
   const section = all.find((x) => x._id === params.get("section"));
   const venueId = section?.venue_id?._id ?? params.get("venue") ?? "";
   const venue = venues.data?.venues.find((v) => v._id === venueId);
-  const mine = !!venue && venue.admin_id?._id === me._id;
+  const mine = !!venue && mayChange(me, venue);
   const here = all.filter((x) => !venueId || x.venue_id?._id === venueId);
   // Only events that sell this section have anything to show for it.
   const selling = (events.data?.events ?? []).filter((e) => !isOver(e) && section && e.ticket_categories.some((k) => k.section_id === section._id));

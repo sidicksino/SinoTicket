@@ -52,7 +52,9 @@ export default function Profile() {
         { count: attended, label: t("profile.attended", { count: attended }) },
       ]
     : [];
-  const isAdmin = [me?.role, user?.publicMetadata?.role].some((role) => String(role).toLowerCase() === "admin");
+  // The server's word counts. Clerk's copy on this phone can be old, so it only fills in until the server has answered.
+  const said = String((me ? me.role : user?.publicMetadata?.role) ?? "").toLowerCase();
+  const role = said === "admin" || said === "organiser" ? said : "user";
 
   const speak = async (language: AppLanguage) => {
     await setAppLanguage(language);
@@ -81,13 +83,13 @@ export default function Profile() {
       await inTime(deleteMe({}), 30000);
     } catch (error) {
       setErasing(false);
-      return Alert.alert(t("profile.erase"), isOffline(error) ? t("auth.error.offline") : t("profile.eraseFailed"));
+      return Alert.alert(t("profile.erase"), isOffline(error) ? t("auth.error.offline") : t(/still owns/.test(String(error)) ? "profile.eraseOwner" : "profile.eraseFailed"));
     }
     // The account is gone. Clerk may not know this session any more; then the phone just forgets it.
     await inTime(signOut()).catch(() => setActive({ session: null }));
   };
   const askErase = () => {
-    if (isAdmin) return Alert.alert(t("profile.erase"), t("profile.eraseAdmin"));
+    if (role === "admin") return Alert.alert(t("profile.erase"), t("profile.eraseAdmin"));
     Alert.alert(t("profile.eraseTitle"), [upcoming ? t("profile.eraseTickets", { count: upcoming }) : "", t("profile.eraseText")].filter(Boolean).join("\n\n"), [
       { text: t("common.cancel"), style: "cancel" },
       { text: t("profile.erase"), style: "destructive", onPress: erase },
@@ -112,12 +114,12 @@ export default function Profile() {
           email={user?.primaryEmailAddress?.emailAddress ?? me?.email}
           photo={user?.hasImage ? user.imageUrl : null}
           facts={facts}
-          role={t(isAdmin ? "profile.admin" : "profile.user")}
+          role={t(`profile.${role}`)}
           width={area.width - GUTTER * 2}
           onPress={() => router.push("/personal-info")}
         />
 
-        {isAdmin && <Button label={t("profile.scanner")} icon="scan" onPress={() => router.push("/scanner")} />}
+        {role !== "user" && <Button label={t("profile.scanner")} icon="scan" onPress={() => router.push("/scanner")} />}
 
         <Rows title={t("profile.account")}>
           <Row label={t("profile.details")} onPress={() => router.push("/personal-info")} />

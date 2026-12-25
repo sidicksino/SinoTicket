@@ -86,7 +86,7 @@ const Corners = ({ frame }: { frame: Frame }) => <Path path={corners(frame.left,
 /** A ticket only opens the door of its own event. So before the first one is scanned, it must be clear which event this is. */
 function Door({ frame }: { frame: Frame }) {
   const { t } = useTranslation();
-  const { data, error } = useLiveQuery(api.events.door, {});
+  const { data, error } = useLiveQuery(api.events.door, {}, { authenticated: true });
   const [chosen, setChosen] = useState(post);
   const [asking, setAsking] = useState(false);
   const events = data?.events;

@@ -13,7 +13,7 @@ import { useTitle, useTranslation } from "../i18n";
 import { api, call, convex } from "../lib/api";
 import { isOver, needed, type Section, type Venue } from "../lib/events";
 import { useEvents, useSections, useVenues } from "../lib/live";
-import { useMe } from "../lib/me";
+import { mayChange, useMe } from "../lib/me";
 import { reason } from "../lib/when";
 
 type Group = { id: string; venue?: Venue; sections: { section: Section; depth: number }[]; mine: boolean };
@@ -52,11 +52,11 @@ export default function SectionsManager() {
   const groups = useMemo<Group[] | undefined>(() => {
     if (!venues.data || !all) return undefined;
     const known = [...venues.data.venues].sort((a, b) => a.name.localeCompare(b.name));
-    const list: Group[] = known.map((venue) => ({ id: venue._id, venue, sections: inOrder(all.filter((x) => x.venue_id?._id === venue._id)), mine: venue.admin_id?._id === me._id }));
+    const list: Group[] = known.map((venue) => ({ id: venue._id, venue, sections: inOrder(all.filter((x) => x.venue_id?._id === venue._id)), mine: mayChange(me, venue) }));
     const lost = all.filter((x) => !x.venue_id || !known.some((v) => v._id === x.venue_id!._id));
     if (lost.length) list.push({ id: "lost", sections: inOrder(lost), mine: false });
     return chosen ? list.filter((g) => g.id === chosen) : list;
-  }, [venues.data, all, chosen, me._id]);
+  }, [venues.data, all, chosen, me]);
 
   const below = (section: Section): Section[] => (all ?? []).filter((x) => x.parent_section_id === section._id).flatMap((x) => [x, ...below(x)]);
   const gone = doomed ? [doomed, ...below(doomed)] : [];
@@ -74,7 +74,7 @@ export default function SectionsManager() {
     toast(s.deleted);
   };
 
-  const mine = (venues.data?.venues ?? []).filter((v) => v.admin_id?._id === me._id);
+  const mine = (venues.data?.venues ?? []).filter((v) => mayChange(me, v));
   const failed = [venues, sections].find((live) => live.error || live.silent);
 
   return (
@@ -115,10 +115,10 @@ export default function SectionsManager() {
             <section key={group.id}>
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 className="text-xl font-bold">{group.venue?.name ?? s.orphan}</h2>
-                {group.venue && !group.mine && (
+                {group.venue?.admin_id && group.venue.admin_id._id !== me._id && (
                   <span className="flex items-center gap-1.5 text-sm text-soft">
-                    <Lock size={14} strokeWidth={2.4} aria-hidden />
-                    {s.locked(group.venue.admin_id?.name ?? "?")}
+                    {!group.mine && <Lock size={14} strokeWidth={2.4} aria-hidden />}
+                    {s.locked(group.venue.admin_id.name)}
                   </span>
                 )}
               </div>

@@ -5,6 +5,7 @@ import { KINDS } from "../../brand/tokens";
 import { useTranslation } from "../../i18n";
 import { api, call, convex } from "../../lib/api";
 import type { EventRow, Section, Venue } from "../../lib/events";
+import { mayChange, useMe } from "../../lib/me";
 import { fromFields, number } from "../../lib/format";
 import { reason } from "../../lib/when";
 import { KindChips } from "../ui/Bits";
@@ -118,7 +119,7 @@ export function EventForm({ event, venues, sections, part: first = "event", onCl
           <div className="flex min-h-0 flex-1">
             <div className="min-w-0 flex-1 overflow-y-auto px-5 pt-1 pb-6 sm:px-7">
               {part === "event" && <EventPart draft={draft} set={set} problems={problems.event} venues={venues} sections={sections} stays={venueStays} picture={picture ?? draft.image} setFile={setFile} />}
-              {part === "tickets" && <TicketsPart draft={draft} problems={problems} sections={own} stays={stays} set={(tickets) => (set({ tickets }), setProblems((p) => ({ ...p, noTickets: undefined })))} clear={(key) => setProblems((p) => ({ ...p, tickets: Object.fromEntries(Object.entries(p.tickets).filter(([k]) => k !== key)) }))} />}
+              {part === "tickets" && <TicketsPart draft={draft} problems={problems} sections={own} venue={venues.find((v) => v._id === draft.venue)} stays={stays} set={(tickets) => (set({ tickets }), setProblems((p) => ({ ...p, noTickets: undefined })))} clear={(key) => setProblems((p) => ({ ...p, tickets: Object.fromEntries(Object.entries(p.tickets).filter(([k]) => k !== key)) }))} />}
               {part === "lineup" && <LineupPart acts={draft.acts} problems={problems.acts} set={(acts) => (set({ acts }), setProblems((p) => ({ ...p, acts: {} })))} />}
             </div>
             <aside className="hidden w-[300px] shrink-0 pr-7 pb-6 min-[60rem]:block">
@@ -279,7 +280,8 @@ function EventPart({ draft, set, problems, venues, sections, stays, picture, set
 
 const line = "grid items-start gap-2 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1.25fr)_132px_84px_38px]";
 
-function TicketsPart({ draft, problems, sections, stays, set, clear }: { draft: Draft; problems: Problems; sections: Section[]; stays: string[]; set: (tickets: DraftTicket[]) => void; clear: (key: string) => void }) {
+function TicketsPart({ draft, problems, sections, venue, stays, set, clear }: { draft: Draft; problems: Problems; sections: Section[]; venue?: Venue; stays: string[]; set: (tickets: DraftTicket[]) => void; clear: (key: string) => void }) {
+  const me = useMe();
   const { t } = useTranslation();
   const change = (key: string, patch: Partial<DraftTicket>) => {
     clear(key);
@@ -308,9 +310,13 @@ function TicketsPart({ draft, problems, sections, stays, set, clear }: { draft: 
         !sections.length && (
           <Note tone="warn">
             {t.form.noSections}{" "}
-            <Link to={`/sections?venue=${draft.venue}`} target="_blank" className="font-semibold underline">
-              {t.form.toSections}
-            </Link>
+            {mayChange(me, venue) ? (
+              <Link to={`/sections?venue=${draft.venue}`} target="_blank" className="font-semibold underline">
+                {t.form.toSections}
+              </Link>
+            ) : (
+              t.form.notYours
+            )}
           </Note>
         )
       )}

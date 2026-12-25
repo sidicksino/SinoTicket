@@ -41,6 +41,10 @@ export function roleOf(identity: UserIdentity, user: Doc<"users"> | null) {
 
 export const isAdminRole = (role: string) => role.toLowerCase() === "admin";
 
+/** Runs their own events, and nothing else. This is how the role is written at Clerk. */
+export const ORGANISER = "Organiser";
+export const isOrganiserRole = (role: string) => role.toLowerCase() === "organiser";
+
 export async function userBySubject(ctx: QueryCtx | MutationCtx, subject: string) {
   return await ctx.db
     .query("users")
@@ -124,16 +128,60 @@ export async function requireAdmin(ctx: QueryCtx | MutationCtx) {
   return user;
 }
 
-/** Admin who also owns the venue (sections and seats are venue-scoped). */
+export type Staff = { user: Doc<"users">; isAdmin: boolean };
+
+/** Whoever asks, if they are an admin or an organiser. */
+export async function getStaff(ctx: QueryCtx | MutationCtx): Promise<Staff | null> {
+  const identity = await ctx.auth.getUserIdentity();
+  const user = identity && (await userBySubject(ctx, identity.subject));
+  if (!user) return null;
+  const role = roleOf(identity, user);
+  const isAdmin = isAdminRole(role);
+  return isAdmin || isOrganiserRole(role) ? { user, isAdmin } : null;
+}
+
+export async function requireStaff(ctx: QueryCtx | MutationCtx) {
+  if (!(await ctx.auth.getUserIdentity())) fail("Unauthorized: Not authenticated");
+  return (await getStaff(ctx)) ?? fail("Forbidden: Organiser access required");
+}
+
+/** An organiser reaches their own events; an admin reaches all of them. */
+export async function requireEventOwner(ctx: QueryCtx | MutationCtx, eventId: Id<"events">) {
+  const staff = await requireStaff(ctx);
+  const event = await ctx.db.get(eventId);
+  if (!event) fail("Event not found");
+  if (!staff.isAdmin && event.admin_id !== staff.user._id) fail("Forbidden: This is not your event");
+  return { staff, event };
+}
+
+/** Sections and seats belong to a venue: its own organiser may change them, and an admin. */
 export async function requireVenueOwner(
   ctx: QueryCtx | MutationCtx,
-  venueId: Doc<"venues">["_id"],
+  venueId: Id<"venues">,
   message = "Forbidden: You don't own this venue",
 ) {
-  const admin = await requireAdmin(ctx);
+  const staff = await requireStaff(ctx);
   const venue = await ctx.db.get(venueId);
-  if (!venue || venue.admin_id !== admin._id) fail(message);
-  return { admin, venue };
+  if (!venue) fail("Venue not found");
+  if (!staff.isAdmin && venue.admin_id !== staff.user._id) fail(message);
+  return { staff, venue };
+}
+
+/** Everybody may put on an event in every venue. So its owner can't take it, or seats that are on sale, away from someone else. */
+export async function keepForOthers(
+  ctx: QueryCtx | MutationCtx,
+  { user, isAdmin }: Staff,
+  venueId: Id<"venues">,
+  sections?: Id<"sections">[],
+) {
+  if (isAdmin) return;
+  const used = (await openEvents(ctx, venueId)).some(
+    (event) =>
+      event.admin_id !== user._id &&
+      (!sections ||
+        event.ticket_categories.some((k) => k.section_id !== undefined && sections.includes(k.section_id))),
+  );
+  if (used) fail(SOLD.others);
 }
 
 /** A seat as it is sold: its event, and the kind of ticket with its price. Refuses what is not on sale. */
@@ -175,6 +223,23 @@ export async function keepSoldSeats(
     ),
   );
   if (sold) fail(SOLD.seats);
+}
+
+/** Every ticket sold for one organiser's events, newest first. */
+export async function ticketsOf(ctx: QueryCtx, organiser: Id<"users">) {
+  const events = await ctx.db
+    .query("events")
+    .withIndex("by_admin", (q) => q.eq("admin_id", organiser))
+    .collect();
+  const sold = await Promise.all(
+    events.map((event) =>
+      ctx.db
+        .query("tickets")
+        .withIndex("by_event_seat", (q) => q.eq("event_id", event._id))
+        .collect(),
+    ),
+  );
+  return sold.flat().sort((a, b) => b._creationTime - a._creationTime);
 }
 
 export function paginate<T>(items: T[], page?: number, limit?: number, defaultLimit = 20) {

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import {
   action,
   internalAction,
@@ -7,6 +8,8 @@ import {
   internalQuery,
   mutation,
   query,
+  type ActionCtx,
+  type QueryCtx,
 } from "./_generated/server";
 import {
   cleanEmail,
@@ -15,6 +18,8 @@ import {
   goneId,
   isAdminRole,
   isGone,
+  isOrganiserRole,
+  ORGANISER,
   paginate,
   requireAdmin,
   requireUser,
@@ -120,7 +125,7 @@ export const deleteMe = action({
     const user_id: string = await ctx.runQuery(internal.users.mayLeave, {});
     const secret = process.env.CLERK_SECRET_KEY;
     if (!secret) fail("Accounts can't be deleted without CLERK_SECRET_KEY");
-    const res = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(user_id)}`, {
+    const res = await fetch(atClerk(user_id), {
       method: "DELETE",
       headers: { Authorization: `Bearer ${secret}` },
     });
@@ -134,6 +139,9 @@ export const deleteMe = action({
   },
 });
 
+/** "Hélène" is found with "helene". */
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 /** Admin: paginated user list with name/email search. */
 export const list = query({
   args: {
@@ -144,14 +152,68 @@ export const list = query({
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     let users = (await ctx.db.query("users").order("desc").collect()).filter((u) => !isGone(u));
-    const term = args.search?.trim().toLowerCase();
-    if (term) {
-      users = users.filter(
-        (u) => u.name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term),
-      );
-    }
+    const term = plain(args.search?.trim() ?? "");
+    if (term) users = users.filter((u) => plain(u.name).includes(term) || u.email.includes(term));
     const { items, ...meta } = paginate(users, args.page, args.limit);
     return { ...meta, users: items.map(stamp) };
+  },
+});
+
+/**
+ * Admin: makes someone an organiser. Someone with an account, by their `id` or their confirmed address, is one
+ * at once. An address nobody has signed in with waits, and becomes one at the first sign-in.
+ */
+export const addOrganiser = action({
+  args: { id: v.optional(v.id("users")), email: v.optional(v.string()) },
+  handler: async (ctx, { id, email }): Promise<{ name: string | null; waiting: boolean }> => {
+    const person: Doc<"users"> | null = await ctx.runQuery(internal.users.candidate, { id, email });
+    if (!person) {
+      await ctx.runMutation(internal.users.invite, { email: email! });
+      return { name: null, waiting: true };
+    }
+    await giveRole(ctx, person.user_id, ORGANISER);
+    return { name: person.name, waiting: false };
+  },
+});
+
+/** Admin: takes the role away. Their events and venues stay, and the admin looks after them. */
+export const removeOrganiser = action({
+  args: { id: v.id("users") },
+  handler: async (ctx, { id }): Promise<null> => {
+    const person: Doc<"users"> | null = await ctx.runQuery(internal.users.candidate, { id });
+    await giveRole(ctx, person!.user_id, null);
+    return null;
+  },
+});
+
+/** Admin: the addresses that wait for their first sign-in. */
+export const invites = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const rows = await ctx.db.query("invites").order("desc").collect();
+    return { invites: rows.map(({ _id, _creationTime, email }) => ({ _id, email, createdAt: _creationTime })) };
+  },
+});
+
+export const cancelInvite = mutation({
+  args: { id: v.id("invites") },
+  handler: async (ctx, { id }) => {
+    await requireAdmin(ctx);
+    if (await ctx.db.get(id)) await ctx.db.delete(id);
+    return null;
+  },
+});
+
+/** For whoever opens the dashboard: asks Clerk now, and says which role they have. */
+export const refresh = action({
+  args: {},
+  handler: async (ctx): Promise<{ role: string }> => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) fail("Unauthorized");
+    await sync(ctx, identity.subject);
+    const { user }: { user: { role: string } | null } = await ctx.runQuery(api.users.me, {});
+    return { role: user?.role ?? "member" };
   },
 });
 
@@ -181,7 +243,7 @@ export const mayLeave = internalQuery({
         .first();
       const event = await ctx.db
         .query("events")
-        .filter((q) => q.eq(q.field("admin_id"), user._id))
+        .withIndex("by_admin", (q) => q.eq("admin_id", user._id))
         .first();
       if (venue || event) fail("This account still owns events or venues");
     }
@@ -228,6 +290,42 @@ export const forget = internalMutation({
   },
 });
 
+/** Who an admin means, by id or by address. Null for an address that nobody has confirmed as theirs yet. */
+export const candidate = internalQuery({
+  args: { id: v.optional(v.id("users")), email: v.optional(v.string()) },
+  handler: async (ctx, { id, email }) => {
+    await requireAdmin(ctx);
+    if (!id === !email) fail("Say who it is: with an id or an email, not both");
+    if (!id) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail(email))) fail("This is not a complete email address");
+      return await userByEmail(ctx, email!);
+    }
+    const user = await ctx.db.get(id);
+    if (!user || isGone(user)) fail("This account no longer exists");
+    return user;
+  },
+});
+
+const inviteFor = (ctx: QueryCtx, email: string) =>
+  ctx.db
+    .query("invites")
+    .withIndex("by_email", (q) => q.eq("email", cleanEmail(email)))
+    .first();
+
+export const invite = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, { email }) => {
+    const admin = await requireAdmin(ctx);
+    if (await inviteFor(ctx, email)) return;
+    await ctx.db.insert("invites", { email: cleanEmail(email), added_by: admin._id });
+  },
+});
+
+export const isInvited = internalQuery({
+  args: { email: v.string() },
+  handler: async (ctx, { email }) => !!(await inviteFor(ctx, email)),
+});
+
 /** Keeps what Clerk says about someone: their role, and the address they have proven to be theirs. */
 export const applyClerk = internalMutation({
   args: { user_id: v.string(), role: v.string(), email: v.optional(v.string()) },
@@ -237,6 +335,9 @@ export const applyClerk = internalMutation({
     const news = { role, ...(email ? { email, is_verified: true } : {}) };
     const changed = (Object.keys(news) as (keyof typeof news)[]).some((k) => user[k] !== news[k]);
     if (changed) await ctx.db.patch(user._id, news);
+    // Whoever has the role no longer waits for it.
+    const waiting = email && role !== "member" ? await inviteFor(ctx, email) : null;
+    if (waiting) await ctx.db.delete(waiting._id);
   },
 });
 
@@ -250,32 +351,73 @@ type ClerkUser = {
   }[];
 };
 
+const atClerk = (user_id: string) => `https://api.clerk.com/v1/users/${encodeURIComponent(user_id)}`;
+
+/** What Clerk itself knows about someone. Null when it does not answer. */
+async function askClerk(user_id: string, secret: string) {
+  const res = await fetch(atClerk(user_id), { headers: { Authorization: `Bearer ${secret}` } });
+  if (!res.ok) {
+    console.error("Clerk could not say who this is:", res.status);
+    return null;
+  }
+  const { public_metadata, primary_email_address_id, email_addresses } = (await res.json()) as ClerkUser;
+  const primary = email_addresses?.find((a) => a.id === primary_email_address_id);
+  return {
+    role: typeof public_metadata?.role === "string" && public_metadata.role ? public_metadata.role : "member",
+    email: primary?.verification?.status === "verified" ? cleanEmail(primary.email_address) : "",
+  };
+}
+
+/** Writes a role at Clerk, or takes it away with null. The rest of the metadata stays as it is. */
+async function tellClerk(user_id: string, secret: string, role: string | null) {
+  const res = await fetch(`${atClerk(user_id)}/metadata`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ public_metadata: { role } }),
+  });
+  if (!res.ok) console.error("Clerk could not change a role:", res.status);
+  return res.ok;
+}
+
+/** Clerk first: its word replaces ours at every sign-in. An admin's role is never touched here. */
+async function giveRole(ctx: ActionCtx, user_id: string, role: string | null) {
+  const secret = process.env.CLERK_SECRET_KEY;
+  if (!secret) fail("Roles can't be changed without CLERK_SECRET_KEY");
+  const now = await askClerk(user_id, secret);
+  if (!now) fail("The role could not be changed");
+  if (isAdminRole(now.role)) fail("This person is an admin");
+  if (!(await tellClerk(user_id, secret, role))) fail("The role could not be changed");
+  await ctx.runMutation(internal.users.applyClerk, {
+    user_id,
+    role: role ?? "member",
+    ...(now.email ? { email: now.email } : {}),
+  });
+}
+
 /** Asks Clerk itself, so nothing here depends on what an app or a token claims. */
+async function sync(ctx: ActionCtx, user_id: string) {
+  const secret = process.env.CLERK_SECRET_KEY;
+  if (!secret) return;
+  const known = await askClerk(user_id, secret);
+  if (!known) return;
+  let { role } = known;
+  // Someone an admin has been waiting for: this is their confirmed address.
+  const claims =
+    known.email !== "" &&
+    !isAdminRole(role) &&
+    !isOrganiserRole(role) &&
+    (await ctx.runQuery(internal.users.isInvited, { email: known.email }));
+  if (claims && (await tellClerk(user_id, secret, ORGANISER))) role = ORGANISER;
+  await ctx.runMutation(internal.users.applyClerk, {
+    user_id,
+    role,
+    ...(known.email ? { email: known.email } : {}),
+  });
+}
+
 export const syncFromClerk = internalAction({
   args: { user_id: v.string() },
-  handler: async (ctx, { user_id }) => {
-    const secret = process.env.CLERK_SECRET_KEY;
-    if (!secret) return;
-    const res = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(user_id)}`, {
-      headers: { Authorization: `Bearer ${secret}` },
-    });
-    if (!res.ok) {
-      console.error("Clerk sync failed:", res.status);
-      return;
-    }
-    const clerkUser = (await res.json()) as ClerkUser;
-    const role = clerkUser.public_metadata?.role;
-    const primary = clerkUser.email_addresses?.find(
-      (a) => a.id === clerkUser.primary_email_address_id,
-    );
-    const email =
-      primary?.verification?.status === "verified" ? cleanEmail(primary.email_address) : "";
-    await ctx.runMutation(internal.users.applyClerk, {
-      user_id,
-      role: typeof role === "string" && role ? role : "member",
-      ...(email ? { email } : {}),
-    });
-  },
+  handler: async (ctx, { user_id }): Promise<void> => await sync(ctx, user_id),
 });
 
 /**

@@ -8,7 +8,7 @@ import {
   mutation,
   query,
 } from "./_generated/server";
-import { fail, keepSoldSeats, openEvents, requireVenueOwner, stamp } from "./lib";
+import { fail, keepForOthers, keepSoldSeats, openEvents, requireVenueOwner, stamp } from "./lib";
 import { SOLD } from "./rules";
 import { seatStatus } from "./schema";
 
@@ -75,7 +75,7 @@ export const list = query({
   },
 });
 
-/** Admin: bulk-create seats. Existing seat numbers are skipped. */
+/** Owner of the venue: bulk-create seats. Existing seat numbers are skipped. */
 export const generate = action({
   args: { section_id: v.id("sections"), start_number: v.number(), count: v.number() },
   handler: async (ctx, { section_id, start_number, count }): Promise<{
@@ -100,11 +100,11 @@ export const generate = action({
   },
 });
 
-/** Admin: delete every seat in a section. */
+/** Owner of the venue: delete every seat in a section. */
 export const clearSection = action({
   args: { section_id: v.id("sections") },
   handler: async (ctx, { section_id }): Promise<{ message: string; deleted_count: number }> => {
-    await ctx.runQuery(internal.seats.ownerCheck, { section_id });
+    await ctx.runQuery(internal.seats.ownerCheck, { section_id, clearing: true });
     let deleted = 0;
     for (;;) {
       const n: number = await ctx.runMutation(internal.seats.deleteBatch, { section_id });
@@ -135,7 +135,7 @@ export const remove = mutation({
     if (!seat) fail("Seat not found");
     const section = await ctx.db.get(seat.section_id);
     if (!section) fail("Section not found");
-    await requireVenueOwner(ctx, section.venue_id);
+    const { staff } = await requireVenueOwner(ctx, section.venue_id);
     for (const event of await openEvents(ctx, section.venue_id)) {
       const ticket = await ctx.db
         .query("tickets")
@@ -143,6 +143,7 @@ export const remove = mutation({
         .first();
       if (ticket) fail(SOLD.seats);
     }
+    await keepForOthers(ctx, staff, section.venue_id, [section._id]);
     await ctx.db.delete(id);
     await ctx.db.patch(section._id, {
       seat_count: Math.max(0, (section.seat_count ?? 1) - 1),
@@ -154,15 +155,19 @@ export const remove = mutation({
 // ── Internal ────────────────────────────────────────────────────────────────
 
 export const ownerCheck = internalQuery({
-  args: { section_id: v.id("sections") },
-  handler: async (ctx, { section_id }) => {
+  args: { section_id: v.id("sections"), clearing: v.optional(v.boolean()) },
+  handler: async (ctx, { section_id, clearing }) => {
     const section = await ctx.db.get(section_id);
     if (!section) fail("Section not found");
-    await requireVenueOwner(
+    const { staff } = await requireVenueOwner(
       ctx,
       section.venue_id,
       "Forbidden: You don't own the venue of this section",
     );
+    if (clearing) {
+      await keepSoldSeats(ctx, section.venue_id, [section_id]);
+      await keepForOthers(ctx, staff, section.venue_id, [section_id]);
+    }
     return null;
   },
 });

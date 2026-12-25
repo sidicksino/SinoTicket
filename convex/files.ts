@@ -1,12 +1,12 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
-import { fail, requireAdmin } from "./lib";
+import { fail, requireStaff } from "./lib";
 
-/** Admin image upload, step 1: get a one-time URL to POST the file to. */
+/** Event image upload, step 1: get a one-time URL to POST the file to. */
 export const generateUploadUrl = mutation({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -15,7 +15,7 @@ export const generateUploadUrl = mutation({
 export const getUrl = mutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const imageUrl = await ctx.storage.getUrl(storageId);
     if (!imageUrl) fail("Uploaded file not found");
     return { imageUrl, public_id: storageId };

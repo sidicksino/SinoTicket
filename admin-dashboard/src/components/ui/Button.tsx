@@ -29,7 +29,7 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: Kind; size?: Siz
 
 export function Button({ kind = "solid", size = "md", icon: Icon, busy, className, children, disabled, type = "button", ...rest }: Props) {
   return (
-    <button type={type} disabled={disabled || busy} aria-busy={busy || undefined} className={buttonLook(kind, size, className)} {...rest}>
+    <button type={type} disabled={disabled || busy} aria-busy={busy || undefined} className={buttonLook(kind, size, className)} data-focus={rest.autoFocus || undefined} {...rest}>
       {busy ? <Holes small /> : Icon && <Icon size={size === "sm" ? 16 : 18} strokeWidth={2.3} aria-hidden />}
       {children}
     </button>
@@ -45,7 +45,7 @@ export function IconButton({ icon: Icon, label, className, size = 38, danger, ..
       title={label}
       className={cn("press grid shrink-0 place-items-center rounded-full text-text hover:bg-hollow disabled:opacity-35", danger && "hover:text-bad", className)}
       style={{ width: size, height: size }}
-      {...rest}
+      data-focus={rest.autoFocus || undefined} {...rest}
     >
       <Icon size={Math.round(size * 0.47)} strokeWidth={2.2} aria-hidden />
     </button>

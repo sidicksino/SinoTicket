@@ -42,7 +42,7 @@ const en: Record<PublicPageName, Text> = {
       { title: "What it is for", body: ["To open your account, hold your seats, issue your tickets, check them at the door, tell you about your bookings and answer you when you write. We show no advertising, and we do not sell your data."] },
       {
         title: "Who sees it",
-        body: ["The organisers and the staff at the door see your name, your email address and your tickets. These companies work for us and store or carry the data, partly outside Chad:"],
+        body: ["Only the organiser of an event you have a ticket for, and SinoTicket, see your name, your email address and that ticket. These companies work for us and store or carry the data, partly outside Chad:"],
         list: ["Clerk, for signing in. Your password is kept there, and we cannot read it;", "Convex, for the database;", "Expo, for notifications;", "Sentry, for reports of errors, kept in Germany;", "Google, if you choose to sign in with Google."],
       },
       { title: "What stays on your phone", body: ["A copy of your tickets, so that they open without a network. Signing out removes it. The camera is only used by staff to read codes, and your photos only when you choose a profile picture or save a ticket."] },
@@ -98,7 +98,7 @@ const fr: Record<PublicPageName, Text> = {
       { title: "À quoi cela sert", body: ["À ouvrir votre compte, garder vos places, créer vos billets, les contrôler à l’entrée, vous informer de vos réservations et vous répondre quand vous écrivez. Nous n’affichons aucune publicité et ne vendons pas vos données."] },
       {
         title: "Qui y a accès",
-        body: ["Les organisateurs et le personnel à l’entrée voient votre nom, votre adresse e-mail et vos billets. Ces entreprises travaillent pour nous et conservent ou transportent les données, en partie hors du Tchad :"],
+        body: ["Seuls l’organisateur d’un événement pour lequel vous avez un billet et SinoTicket voient votre nom, votre adresse e-mail et ce billet. Ces entreprises travaillent pour nous et conservent ou transportent les données, en partie hors du Tchad :"],
         list: ["Clerk, pour la connexion. Votre mot de passe y est conservé, et nous ne pouvons pas le lire ;", "Convex, pour la base de données ;", "Expo, pour les notifications ;", "Sentry, pour les rapports d’erreurs, conservés en Allemagne ;", "Google, si vous choisissez de vous connecter avec Google."],
       },
       { title: "Ce qui reste sur votre téléphone", body: ["Une copie de vos billets, pour qu’ils s’ouvrent sans réseau. La déconnexion l’efface. L’appareil photo ne sert qu’au personnel pour lire les codes, et vos photos seulement quand vous choisissez une image de profil ou enregistrez un billet."] },

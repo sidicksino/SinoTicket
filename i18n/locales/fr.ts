@@ -273,6 +273,7 @@ const fr: Translation = {
       upcoming_one: "à venir",
       upcoming_other: "à venir",
       admin: "Admin",
+      organiser: "Organisateur",
       user: "Utilisateur",
       scanner: "Scanner les billets",
       account: "Compte",
@@ -301,6 +302,7 @@ const fr: Translation = {
       eraseTickets_other: "Vous avez encore {{count}} sorties à venir. Vous perdrez vos billets, sans remboursement.",
       eraseFailed: "Votre compte n’a pas pu être supprimé. Réessayez plus tard.",
       eraseAdmin: "Le compte d’un admin ne peut pas être supprimé ici, car les événements et les salles lui appartiennent.",
+      eraseOwner: "Votre compte a encore des événements ou des salles : il ne peut pas être supprimé pour l’instant. Retirez-les dans le tableau de bord, ou écrivez-nous.",
       version: "SinoTicket {{version}}",
     },
     details: {

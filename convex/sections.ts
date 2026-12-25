@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
-import { fail, keepSoldSeats, requireVenueOwner, stamp } from "./lib";
+import { fail, keepForOthers, keepSoldSeats, requireVenueOwner, stamp } from "./lib";
 
 export const list = query({
   args: {
@@ -134,9 +134,10 @@ export const remove = mutation({
   handler: async (ctx, { id }) => {
     const section = await ctx.db.get(id);
     if (!section) fail("Section not found");
-    await requireVenueOwner(ctx, section.venue_id);
+    const { staff } = await requireVenueOwner(ctx, section.venue_id);
     const tree = await treeOf(ctx, id);
     await keepSoldSeats(ctx, section.venue_id, tree);
+    await keepForOthers(ctx, staff, section.venue_id, tree);
     for (const section_id of tree) {
       await ctx.db.delete(section_id);
       // Seats can number in the tens of thousands, so they are purged in batches.

@@ -1,6 +1,6 @@
 import { AuthenticateWithRedirectCallback, ClerkProvider, useAuth, useUser } from "@clerk/clerk-react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
-import { useConvexAuth, useMutation } from "convex/react";
+import { useAction, useConvexAuth, useMutation } from "convex/react";
 import { LogOut } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Route } from "react-router-dom";
@@ -12,7 +12,7 @@ import { OnPaper } from "./context/ThemeContext";
 import { useTitle, useTranslation } from "./i18n";
 import { api, convex } from "./lib/api";
 import { useLate, useLive } from "./lib/live";
-import { MeContext, type Me } from "./lib/me";
+import { isStaff, MeContext, useMe, type Me } from "./lib/me";
 import { ADMIN } from "./lib/places";
 import { SentryRoutes, report } from "./lib/sentry";
 import DashboardHome from "./pages/DashboardHome";
@@ -30,7 +30,8 @@ import VenuesManager from "./pages/VenuesManager";
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 if (!PUBLISHABLE_KEY) throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY in environment variables");
 
-const isAdmin = (role: unknown) => String(role ?? "").toLowerCase() === "admin";
+/** Pages that organisers have no use for. */
+const AdminOnly = ({ children }: { children: ReactNode }) => (useMe().isAdmin ? children : <Lost />);
 
 /** The dashboard: everything behind the sign-in. Loaded only when one of its pages is opened. */
 export default function App() {
@@ -48,9 +49,9 @@ export default function App() {
               <Route path="sections" element={<SectionsManager />} />
               <Route path="seats" element={<SeatsManager />} />
               <Route path="tickets" element={<TicketsManager />} />
-              <Route path="users" element={<UsersManager />} />
+              <Route path="users" element={<AdminOnly><UsersManager /></AdminOnly>} />
               <Route path="settings" element={<SettingsManager />} />
-              <Route path="payment-methods" element={<PaymentMethods />} />
+              <Route path="payment-methods" element={<AdminOnly><PaymentMethods /></AdminOnly>} />
               <Route path="*" element={<Lost />} />
             </Route>
           </SentryRoutes>
@@ -96,13 +97,12 @@ function Gate({ children }: { children: ReactNode }) {
     );
 
   if (!user) return <Splash />;
-  if (!isAdmin(user.publicMetadata?.role)) return <WrongDoor email={user.primaryEmailAddress?.emailAddress ?? ""} />;
   return <Confirmed>{children}</Confirmed>;
 }
 
 /**
- * The backend keeps its own copy of the user and their role. It is brought up to date first, and the pages
- * only open once the backend agrees: so none of them ever asks for something it would be refused.
+ * The backend knows who may come in. It asks Clerk first, so a role that was given a moment ago already counts,
+ * and one that is taken away closes the pages at once.
  */
 function Confirmed({ children }: { children: ReactNode }) {
   const { user } = useUser();
@@ -110,15 +110,22 @@ function Confirmed({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useConvexAuth();
   const store = useMutation(api.users.store);
   const me = useLive<{ user: Me | null }>(api.users.me, isAuthenticated ? {} : "skip").data?.user;
-  const [synced, setSynced] = useState(false);
-  const ready = synced && isAdmin(me?.role);
+  const refresh = useAction(api.users.refresh);
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [opened, setOpened] = useState(false);
+  const allowed = isStaff(me?.role);
+  const ready = answer !== null && allowed;
+  if (ready && !opened) setOpened(true);
+  // The answer can be a moment ahead of the live row.
+  const denied = answer !== null && !!me && !allowed && (opened || !isStaff(answer));
   const slow = useLate(!ready, 10000);
   const id = user?.id;
 
   useEffect(() => {
     if (!isAuthenticated || !id) return;
     store({ name: user?.fullName || user?.primaryEmailAddress?.emailAddress.split("@")[0], profile_photo: user?.imageUrl })
-      .then(() => setSynced(true))
+      .then(() => refresh())
+      .then(({ role }: { role: string }) => setAnswer(role))
       .catch((error: unknown) => {
         console.error("User sync failed", error);
         report(error);
@@ -127,6 +134,7 @@ function Confirmed({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, id]);
 
+  if (denied) return <WrongDoor email={user?.primaryEmailAddress?.emailAddress ?? ""} />;
   if (!ready || !me)
     return (
       <Splash>

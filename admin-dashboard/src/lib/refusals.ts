@@ -10,4 +10,5 @@ export const SOLD = {
   place: "Tickets have been sold, so their seats can't move to another place",
   venue: "Tickets have been sold for an event at this venue, so it can't be deleted",
   seats: "Tickets have been sold for these seats, so they can't be deleted",
+  others: "Another organiser has an event here, so it can't be deleted",
 } as const;

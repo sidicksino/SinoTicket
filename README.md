@@ -46,13 +46,15 @@ The app is available in **English and French** and supports **light and dark mod
 - **Notifications:** an inbox in the app, and a push notification that opens the new ticket.
 - **Accounts:** email or Google sign-in, and a pass with your own name and photo. The language and the theme are up to you.
 
-### For organizers (admins)
+### For organizers
+- **Their own events only:** an organizer sees the sales and buyers of their own events, and scans only their own tickets. They can use every venue, and change the ones they added. An admin reaches everything.
 - **Ticket scanner:** scan a QR code at the door. The whole screen says whether to let the person in. A ticket can't be used twice, and a ticket for another event doesn't open the door.
 - **Admin dashboard (web, at `/admin`):**
   - Revenue, tickets sold, users and events at a glance, with a six-month sales chart.
   - Manage venues, sections (nested), and seats (generate thousands at once).
   - Create and edit events: images, categories, line-up, and ticket categories linked to sections.
-  - Browse all tickets and users.
+  - Browse tickets, and for admins everyone who has signed up.
+  - Admins add organizers on the People page: find someone by name or email, or enter the address of someone who has no account yet.
   - What people have bought is protected: an event with sold tickets, its venue and its seats can't be deleted by mistake.
 
 ## Screenshots
@@ -85,7 +87,7 @@ The rules, and how to extend them, are in **[docs/DESIGN.md](docs/DESIGN.md)**.
 | 3D pictures | [Blender](https://www.blender.org), scripted in Python |
 | Backend | [Convex](https://convex.dev): database, server functions, scheduled jobs, file storage |
 | Error reports | [Sentry](https://sentry.io), for the app and the website |
-| Authentication | [Clerk](https://clerk.com): email and Google sign-in, with roles for admins |
+| Authentication | [Clerk](https://clerk.com): email and Google sign-in, with roles for admins and organizers |
 | Website and admin dashboard | React + Vite, Tailwind CSS, [three.js](https://threejs.org) for the 3D, [Remotion](https://remotion.dev) for the film |
 | Notifications | Expo push notifications |
 | Languages | i18next (English, French) |
@@ -220,7 +222,7 @@ Then open http://localhost:5173.
 |---|---|---|
 | `/` | The landing page: one ticket in 3D from the seat to the door, what's on, and a short film | Everyone |
 | `/help-center`, `/privacy-policy`, `/terms-of-service` | Help and legal pages | Everyone |
-| `/admin` | The dashboard | Admins |
+| `/admin` | The dashboard | Admins and organizers |
 
 ### Tests
 
@@ -233,6 +235,8 @@ This tries out the rules for seats, prices, tickets, deleting and accounts, in m
 ### Making someone an admin
 
 In the Clerk dashboard, open the user and set their **public metadata** to `{ "role": "Admin" }`. The role reaches Convex the next time they sign in. Admins see the ticket scanner in the app's Profile tab and can sign in to the dashboard.
+
+Organizers are added in the dashboard itself, under **People**. That needs `CLERK_SECRET_KEY` on Convex.
 
 ## Project structure
 

@@ -368,6 +368,8 @@ erDiagram
     SEAT ||--o| TICKET : "seat_id"
     USER ||--o{ PAYMENT : "user_id"
     EVENT ||--o{ PAYMENT : "event_id"
+    USER ||--o{ INVITE : "added_by (admin)"
+    USER ||--o{ VENUE : "admin_id (manages)"
 
     USER {
         Id _id PK
@@ -375,6 +377,10 @@ erDiagram
         string email
         string name
         string role "mirrors Clerk role"
+    }
+    INVITE {
+        Id _id PK
+        string email "future organiser without an account"
     }
     NOTIFICATION {
         Id _id PK
@@ -492,10 +498,11 @@ erDiagram
 |---|---|---|---|
 | `events.list` | query | Public | List/search events (`search`, `category`, `status`, `page`, `limit`, `all`) |
 | `events.get` | query | Public | Single event with venue |
-| `events.door` | query | Public | The events to choose from at the door, also the ones that started lately |
-| `events.add` / `update` / `remove` | mutation | Admin | Manage events, within the [rules](#55-rules-of-the-sale) |
-| `venues.list` | query | Public | List venues |
-| `venues.add` / `update` / `remove` | mutation | Admin | Manage venues |
+| `events.managed` | query | Staff | One's own events for the dashboard, with whose they are; all of them for an admin |
+| `events.door` | query | Staff | The person's events to choose from at the door, also the ones that started lately |
+| `events.add` / `update` / `remove` | mutation | Staff, own events | Manage events, within the [rules](#55-rules-of-the-sale) |
+| `venues.list` | query | Public | List venues (the owner's name only for staff) |
+| `venues.add` / `update` / `remove` | mutation | Staff / venue owner | Manage venues |
 | `sections.list` / `get` | query | Public | List sections |
 | `sections.add` / `update` / `remove` | mutation | Venue owner | Manage sections (remove cascades to sub-sections and seats) |
 | `seats.list` | query | Public | Seats of a section; with `event_id`, live per-event status |
@@ -506,17 +513,22 @@ erDiagram
 | `reservations.mine` | query | User | Current holds |
 | `tickets.checkout` | mutation | User | Turn a hold into a ticket (simulated payment) |
 | `tickets.mine` | query | User | Current user's tickets |
-| `tickets.verify` | mutation | Admin | Scanner: check a QR code for one event and mark the ticket used |
-| `tickets.listAll` | query | Admin | All tickets |
+| `tickets.verify` | mutation | Staff, own events | Scanner: check a QR code for one event and mark the ticket used |
+| `tickets.listAll` | query | Staff | Tickets for one's own events; all of them for an admin |
 | `users.me` / `store` / `update` | query / mutation | User | Profile; `store` syncs the Clerk user after sign-in |
 | `users.deleteMe` | action | User | Delete one's own account, at Clerk and here (not for admins) |
 | `users.checkExists` | query | Public | Is this email registered? |
-| `users.list` | query | Admin | All users |
+| `users.refresh` | action | User | Ask Clerk now which role the caller has |
+| `users.list` | query | Admin | All users, searched by name or e-mail |
+| `users.addOrganiser` / `removeOrganiser` | action | Admin | Give or take the organiser role, at Clerk and here |
+| `users.invites` / `cancelInvite` | query / mutation | Admin | Addresses that wait for their first sign-in |
 | `notifications.list` / `unreadCount` | query | User | In-app notifications |
 | `notifications.markRead` / `markAllRead` | mutation | User | Mark as read |
 | `push.unregister` | mutation | User | Signing out: this phone stops getting the user's push messages |
-| `dashboard.stats` | query | Admin | Dashboard totals and revenue chart |
-| `files.generateUploadUrl` / `getUrl` | mutation | Admin | Event image upload |
+| `dashboard.stats` | query | Staff | Totals and revenue chart of one's own events, or of everything for an admin |
+| `files.generateUploadUrl` / `getUrl` | mutation | Staff | Event image upload |
+
+"Staff" is an admin or an organiser. Where it says "own", an organiser reaches only what is theirs and an admin reaches everything.
 
 Browse and run them in the Convex dashboard (`npx convex dashboard`).
 
@@ -526,9 +538,12 @@ Clerk signs users in and issues JWTs; Convex verifies them (`convex/auth.config.
 
 - `requireUser(ctx)`: signed-in user (row created on first use)
 - `requireAdmin(ctx)`: user whose role is `admin`
-- `requireVenueOwner(ctx, venueId)`: admin who owns that venue
+- `requireStaff(ctx)`: admin or organiser
+- `requireEventOwner(ctx, eventId)` / `requireVenueOwner(ctx, venueId)`: the organiser it belongs to (`admin_id`), or any admin
 
 The admin role lives in Clerk (`publicMetadata.role = "Admin"`). On every sign-in `users.syncFromClerk` asks Clerk for the role and the e-mail address, using `CLERK_SECRET_KEY`. Without that key, grant the role by hand: `npx convex run users:setRole '{"user_id":"user_...","role":"admin"}'`. An `email` works too, once it is confirmed.
+
+**Organisers** are added on the dashboard's People page. `users.addOrganiser` writes `publicMetadata.role = "Organiser"` at Clerk first, because Clerk's word replaces the copy here at every sign-in, and then updates the row. An address nobody has signed in with waits in `invites`; the first sign-in with that address, confirmed by Clerk, turns it into the role. No e-mail is sent. An admin's role can only be changed at Clerk. When the role is taken away, the events and venues stay and an admin looks after them.
 
 **An account is never found by its e-mail address.** A row belongs to one Clerk account and is found by its id alone. The address is only kept when Clerk says it is confirmed; what an app sends about itself is for show. Otherwise anyone could type someone else's address and receive their tickets, or their admin role. Two things follow:
 
@@ -554,6 +569,7 @@ They are in `convex/rules.ts`, `convex/lib.ts` and the functions themselves. The
 - An event with sold tickets can't be deleted or moved to another venue.
 - A kind of ticket that has been sold can't be removed or linked to other seats, and its number can't go below what was sold.
 - Seats, sections and venues can't be deleted while people have tickets for them. A week after the event they can.
+- Everybody may use every venue. An organiser can't delete their own venue, or sections and seats that are on sale, while someone else has an event there.
 
 The server refuses with one of the sentences in `REFUSED` (buyers) or `SOLD` (organisers). The app and the dashboard recognise these and say them in the reader's language. Installed apps keep the sentences they were built with, so don't reword them.
 

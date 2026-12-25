@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { fail, openEvents, requireAdmin, stamp } from "./lib";
+import { fail, getStaff, keepForOthers, openEvents, requireStaff, requireVenueOwner, stamp } from "./lib";
 import { SOLD } from "./rules";
 
 const venueFields = {
@@ -19,9 +19,11 @@ function validate(args: { name?: string; location?: string; capacity?: number })
     fail("Capacity must be a positive number");
 }
 
+/** Every venue. Whose it is, is only told to people who organise something. */
 export const list = query({
   args: { admin_id: v.optional(v.id("users")), id: v.optional(v.id("venues")) },
   handler: async (ctx, args) => {
+    const staff = await getStaff(ctx);
     let venues = args.id
       ? [await ctx.db.get(args.id)].filter((x) => x !== null)
       : await ctx.db.query("venues").collect();
@@ -29,7 +31,7 @@ export const list = query({
     return {
       venues: await Promise.all(
         venues.map(async (venue) => {
-          const admin = await ctx.db.get(venue.admin_id);
+          const admin = staff && (await ctx.db.get(venue.admin_id));
           return {
             ...stamp(venue),
             admin_id: admin ? { _id: admin._id, name: admin.name } : null,
@@ -43,9 +45,9 @@ export const list = query({
 export const add = mutation({
   args: venueFields,
   handler: async (ctx, args) => {
-    const admin = await requireAdmin(ctx);
+    const { user } = await requireStaff(ctx);
     validate(args);
-    const id = await ctx.db.insert("venues", { ...args, admin_id: admin._id });
+    const id = await ctx.db.insert("venues", { ...args, admin_id: user._id });
     return { venue: stamp((await ctx.db.get(id))!) };
   },
 });
@@ -59,9 +61,8 @@ export const update = mutation({
     map_data: v.optional(v.any()),
   },
   handler: async (ctx, { id, ...fields }) => {
-    await requireAdmin(ctx);
+    await requireVenueOwner(ctx, id);
     validate(fields);
-    if (!(await ctx.db.get(id))) fail("Venue not found");
     await ctx.db.patch(id, fields);
     return { venue: stamp((await ctx.db.get(id))!) };
   },
@@ -70,11 +71,11 @@ export const update = mutation({
 export const remove = mutation({
   args: { id: v.id("venues") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
-    if (!(await ctx.db.get(id))) fail("Venue not found");
+    const { staff } = await requireVenueOwner(ctx, id);
     // People with a ticket still have to know where to go.
     const events = await openEvents(ctx, id);
     if (events.some((e) => e.ticket_categories.some((k) => k.sold > 0))) fail(SOLD.venue);
+    await keepForOthers(ctx, staff, id);
     await ctx.db.delete(id);
     return { message: "Venue deleted successfully" };
   },

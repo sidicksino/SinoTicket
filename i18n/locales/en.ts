@@ -271,6 +271,7 @@ const en = {
       upcoming_one: "to come",
       upcoming_other: "to come",
       admin: "Admin",
+      organiser: "Organiser",
       user: "User",
       scanner: "Scan tickets",
       account: "Account",
@@ -299,6 +300,7 @@ const en = {
       eraseTickets_other: "You still have {{count}} events to come. You’ll lose your tickets for them, without a refund.",
       eraseFailed: "Your account couldn’t be deleted. Try again later.",
       eraseAdmin: "An admin’s account can’t be deleted here, because the events and venues belong to it.",
+      eraseOwner: "Your account still has events or venues, so it can’t be deleted yet. Remove them in the dashboard, or write to us.",
       version: "SinoTicket {{version}}",
     },
     details: {

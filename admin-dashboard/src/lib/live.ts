@@ -63,6 +63,7 @@ export function useOffline() {
   return useLate(!isWebSocketConnected, 3500);
 }
 
-export const useEvents = () => useLive<{ events: EventRow[] }>(api.events.list, { all: true, limit: 500 });
+/** One's own events; for an admin, everybody's. */
+export const useEvents = () => useLive<{ events: EventRow[] }>(api.events.managed, {});
 export const useVenues = () => useLive<{ venues: Venue[] }>(api.venues.list, {});
 export const useSections = () => useLive<{ sections: Section[] }>(api.sections.list, {});

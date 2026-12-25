@@ -12,6 +12,8 @@ export function useModal() {
     const dialog = ref.current;
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();
+    // autoFocus comes too early for a window that is still closed, and opening it focuses the first button.
+    dialog.querySelector<HTMLElement>("[data-focus]")?.focus();
     const root = document.documentElement;
     const before = root.style.overflow;
     root.style.overflow = "hidden";

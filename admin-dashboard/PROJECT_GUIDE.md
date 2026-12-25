@@ -4,10 +4,10 @@ This document describes the architecture, setup, and technology choices for the 
 
 ## 1. Project Overview
 
-The Admin Dashboard is a sophisticated web portal intended for SinoTicket administrators to manage the core entities of the platform: Events, Venues, Sections, Seats, and Users.
+The Admin Dashboard is a sophisticated web portal for SinoTicket administrators and organisers to manage the core entities of the platform: Events, Venues, Sections, Seats, and Users.
 
 **Relationship to Backend:**
-It talks to the Convex backend in `/convex` (URL in `VITE_CONVEX_URL`). Operations modifying data are checked by `requireAdmin` on the backend, so they require a signed-in Clerk user with the Admin role.
+It talks to the Convex backend in `/convex` (URL in `VITE_CONVEX_URL`). The backend checks every request: an admin reaches everything, an organiser only their own events and venues (`requireStaff`, `requireEventOwner`, `requireVenueOwner` in `convex/lib.ts`).
 
 ## 2. Tech Stack
 
@@ -20,7 +20,7 @@ The look follows `docs/DESIGN.md`: one black ink on coloured paper, one paper pe
 ```
 src/
 ├── main.tsx        # Themes, languages, the site at / and the dashboard at /admin
-├── App.tsx         # The dashboard: sign-in, the admin check and its pages
+├── App.tsx         # The dashboard: sign-in, the role check and its pages
 ├── pages/          # One file per page; publicTexts.ts and landingTexts.ts hold the public words
 ├── components/     # Frame, seat plan, chart, tickets; events/ has the event sheet and form,
 │                   # landing/ the sections of the landing page
@@ -65,7 +65,7 @@ npm run dev
 The site opens on `http://localhost:5173`, the dashboard on `http://localhost:5173/admin`.
 
 ### Who can sign in
-Only Clerk users whose `publicMetadata.role` is `Admin`. The dashboard waits until Convex confirms the role before showing any page.
+Clerk users whose `publicMetadata.role` is `Admin` or `Organiser`. The dashboard asks Convex (`users.refresh`), which asks Clerk, before it shows any page. Organisers have no People page. Admins add them there.
 
 ## 5. The Landing Page
 

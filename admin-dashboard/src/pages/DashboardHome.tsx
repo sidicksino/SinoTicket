@@ -12,11 +12,18 @@ import { Bone, Failed } from "../components/ui/States";
 import { OnPaper } from "../context/ThemeContext";
 import { useTitle, useTranslation } from "../i18n";
 import { api } from "../lib/api";
-import { isOver, matters, places, rounded, share, sold, worth, type EventRow, type Matter } from "../lib/events";
+import { isOver, matters, places, rounded, share, sold, worth, type EventRow, type Matter, type Section as Part, type Venue } from "../lib/events";
 import { money, number } from "../lib/format";
 import { useMedia } from "../lib/hooks";
 import { useEvents, useLive, useSections, useVenues } from "../lib/live";
+import { mayChange, useMe } from "../lib/me";
 import { distance, useWhen } from "../lib/when";
+
+/** Only what this person can put right themselves counts as something to do. */
+function ownHalls(me: ReturnType<typeof useMe>, venues: Venue[], sections: Part[]): [Venue[], Part[], Part[]] {
+  const own = venues.filter((venue) => mayChange(me, venue));
+  return [own, sections, me.isAdmin ? sections : sections.filter((s) => own.some((venue) => venue._id === s.venue_id?._id))];
+}
 
 type Stats = { totalRevenue: number; totalTickets: number; totalUsers: number; totalEvents: number; chartData: MonthSales[] };
 
@@ -28,6 +35,7 @@ export default function DashboardHome() {
   const venues = useVenues();
   const sections = useSections();
   const stats = useLive<{ stats: Stats }>(api.dashboard.stats, {});
+  const me = useMe();
   const coming = events.data?.events.filter((event) => !isOver(event));
 
   if (events.error || events.silent)
@@ -45,7 +53,7 @@ export default function DashboardHome() {
       <Page className="grid gap-x-10 gap-y-10 room:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-9">
           <Section title={t.home.matters}>
-            {!events.data || !venues.data || !sections.data ? venues.error || sections.error ? <Failed live={venues.error ? venues : sections} /> : <Bones /> : <Matters found={matters(events.data.events, venues.data.venues, sections.data.sections)} />}
+            {!events.data || !venues.data || !sections.data ? venues.error || sections.error ? <Failed live={venues.error ? venues : sections} /> : <Bones /> : <Matters found={matters(events.data.events, ...ownHalls(me, venues.data.venues, sections.data.sections))} />}
           </Section>
           {(!coming || coming.length > 0) && (
             <Section title={t.home.then} action={<Link to="/events" className="flex items-center gap-1.5 text-sm font-semibold hover:underline">{t.home.allEvents}<ArrowRight size={16} strokeWidth={2.4} aria-hidden /></Link>}>
@@ -251,6 +259,7 @@ function Coming({ events }: { events: EventRow[] }) {
 
 function Money({ live }: { live: ReturnType<typeof useLive<{ stats: Stats }>> }) {
   const { t, f } = useTranslation();
+  const { isAdmin } = useMe();
   const s = live.data?.stats;
   const months = s?.chartData ?? [];
   const now = months[months.length - 1];
@@ -258,7 +267,7 @@ function Money({ live }: { live: ReturnType<typeof useLive<{ stats: Stats }>> })
   const facts = s && [
     [t.home.total, money(s.totalRevenue)],
     [t.home.valid, number(s.totalTickets)],
-    [t.home.people, number(s.totalUsers)],
+    [isAdmin ? t.home.people : t.home.buyers, number(s.totalUsers)],
     [t.home.events, number(s.totalEvents)],
   ];
   return (

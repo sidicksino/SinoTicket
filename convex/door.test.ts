@@ -53,12 +53,12 @@ test("only an admin checks tickets", async () => {
 });
 
 test("a scanner can be set to events that are coming, and to a festival in its third day", async () => {
-  const { t, addEvent } = await town();
+  const { admin, addEvent } = await town();
   await addEvent("Next month", [], 30 * DAY);
   await addEvent("Tonight", [], HOUR);
   await addEvent("Festival", [], 2 * HOUR);
   vi.setSystemTime(NOON + 2 * DAY);
-  const titles = async () => (await t.query(api.events.door, {})).events.map((e) => e.title);
+  const titles = async () => (await admin.query(api.events.door, {})).events.map((e) => e.title);
   expect(await titles()).toEqual(["Tonight", "Festival", "Next month"]);
   vi.setSystemTime(NOON + 8 * DAY);
   expect(await titles()).toEqual(["Next month"]);

@@ -44,7 +44,7 @@ export function Input({ label, bare, hint, error, className, icon: Icon, secret,
     <Frame {...{ id, label, bare, hint, error, className }}>
       <div className="relative">
         {Icon && <Icon size={18} strokeWidth={2.2} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />}
-        <input id={id} type={secret ? (hidden ? "password" : "text") : type} className={cn(box, edge(error), "h-11 px-3.5", Icon && "pl-10.5", (secret || suffix) && "pr-14", type === "number" && "figures")} {...described(id, { label, hint, error })} {...rest} {...(type === "number" ? { onWheel: (e) => e.currentTarget.blur() } : {})} />
+        <input id={id} data-focus={rest.autoFocus || undefined} type={secret ? (hidden ? "password" : "text") : type} className={cn(box, edge(error), "h-11 px-3.5", Icon && "pl-10.5", (secret || suffix) && "pr-14", type === "number" && "figures")} {...described(id, { label, hint, error })} {...rest} {...(type === "number" ? { onWheel: (e) => e.currentTarget.blur() } : {})} />
         {suffix && <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-sm font-semibold text-soft">{suffix}</span>}
         {secret && (
           <button type="button" onClick={() => setHidden(!hidden)} aria-label={hidden ? t.common.showPassword : t.common.hidePassword} className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 place-items-center rounded-full text-faint hover:text-text">

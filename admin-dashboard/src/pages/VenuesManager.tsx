@@ -15,10 +15,10 @@ import { isOver, needed, type EventRow, type Venue } from "../lib/events";
 import { number } from "../lib/format";
 import { useWide } from "../lib/hooks";
 import { useEvents, useSections, useVenues } from "../lib/live";
-import { useMe } from "../lib/me";
+import { mayChange, useMe } from "../lib/me";
 import { reason, useWhen } from "../lib/when";
 
-type Rich = Venue & { sections: number; seats: number; coming: EventRow[]; sold: boolean; mine: boolean };
+type Rich = Venue & { sections: number; seats: number; coming: EventRow[]; sold: boolean; mine: boolean; theirs: string | null };
 
 /** Where things happen. A venue is ready once it has sections, and its sections have seats. */
 export default function VenuesManager() {
@@ -48,11 +48,12 @@ export default function VenuesManager() {
             seats: own.reduce((n, s) => n + (s.seat_count ?? 0), 0),
             coming: here.filter((e) => !isOver(e)),
             sold: here.some((e) => needed(e)),
-            mine: venue.admin_id?._id === me._id,
+            mine: mayChange(me, venue),
+            theirs: venue.admin_id && venue.admin_id._id !== me._id ? venue.admin_id.name : null,
           };
         })
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [venues.data, sections.data, events.data, me._id],
+    [venues.data, sections.data, events.data, me],
   );
   const ready = !!sections.data && !!events.data;
 
@@ -110,13 +111,17 @@ export default function VenuesManager() {
                   {venue.name}
                 </Link>
                 <p className="mt-0.5 text-sm text-soft">{venue.location}</p>
-                {!venue.mine && venue.admin_id && <p className="mt-0.5 text-sm text-soft">{t.sections.locked(venue.admin_id.name)}</p>}
+                {venue.theirs && <p className="mt-0.5 text-sm text-soft">{t.sections.locked(venue.theirs)}</p>}
               </Td>
               <Td>{ready && <Seats venue={venue} />}</Td>
               <Td className="max-lg:hidden">{ready && <Next event={venue.coming[0]} />}</Td>
               <Td right className="w-px whitespace-nowrap">
-                <IconButton icon={Pencil} label={`${t.common.edit}: ${venue.name}`} title={t.common.edit} onClick={() => setForm(venue)} className="inline-grid align-middle" />
-                <IconButton icon={Trash2} label={`${t.common.delete}: ${venue.name}`} title={t.common.delete} danger onClick={() => doom(venue)} className="inline-grid align-middle" />
+                {venue.mine && (
+                  <>
+                    <IconButton icon={Pencil} label={`${t.common.edit}: ${venue.name}`} title={t.common.edit} onClick={() => setForm(venue)} className="inline-grid align-middle" />
+                    <IconButton icon={Trash2} label={`${t.common.delete}: ${venue.name}`} title={t.common.delete} danger onClick={() => doom(venue)} className="inline-grid align-middle" />
+                  </>
+                )}
               </Td>
             </Row>
           ))}
@@ -134,11 +139,13 @@ export default function VenuesManager() {
               </Link>
               {ready && <Seats venue={venue} className="mt-3" />}
               <div className="mt-3 flex items-center justify-between gap-3">
-                <span className="min-w-0 truncate text-sm text-soft">{!venue.mine && venue.admin_id ? t.sections.locked(venue.admin_id.name) : ready ? <NextLine event={venue.coming[0]} /> : null}</span>
-                <span className="flex shrink-0">
-                  <IconButton icon={Pencil} label={`${t.common.edit}: ${venue.name}`} onClick={() => setForm(venue)} />
-                  <IconButton icon={Trash2} label={`${t.common.delete}: ${venue.name}`} danger onClick={() => doom(venue)} />
-                </span>
+                <span className="min-w-0 truncate text-sm text-soft">{venue.theirs ? t.sections.locked(venue.theirs) : ready ? <NextLine event={venue.coming[0]} /> : null}</span>
+                {venue.mine && (
+                  <span className="flex shrink-0">
+                    <IconButton icon={Pencil} label={`${t.common.edit}: ${venue.name}`} onClick={() => setForm(venue)} />
+                    <IconButton icon={Trash2} label={`${t.common.delete}: ${venue.name}`} danger onClick={() => doom(venue)} />
+                  </span>
+                )}
               </div>
             </li>
           ))}

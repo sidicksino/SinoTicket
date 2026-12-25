@@ -9,9 +9,11 @@ import {
   offer,
   paginate,
   randomHex,
-  requireAdmin,
+  requireEventOwner,
+  requireStaff,
   requireUser,
   stamp,
+  ticketsOf,
 } from "./lib";
 import { tokensOf } from "./push";
 import { REFUSED } from "./rules";
@@ -143,13 +145,13 @@ export const mine = query({
 });
 
 /**
- * Door scanner (admins only): checks a QR code for the event at this door and marks the ticket used.
+ * Door scanner (the organiser of the event, or an admin): checks a QR code for the event at this door and marks the ticket used.
  * A ticket for another event stays unused, because its owner still needs it there.
  */
 export const verify = mutation({
   args: { qr: v.string(), event_id: v.id("events") },
   handler: async (ctx, { qr, event_id }) => {
-    await requireAdmin(ctx);
+    await requireEventOwner(ctx, event_id);
     const ticket = await ctx.db
       .query("tickets")
       .withIndex("by_qr", (q) => q.eq("qr_code", qr.trim()))
@@ -179,7 +181,7 @@ export const verify = mutation({
   },
 });
 
-/** Admin: every ticket on the platform, paginated. */
+/** The tickets sold for someone's own events, or every ticket for an admin. Newest first, paginated. */
 export const listAll = query({
   args: {
     page: v.optional(v.number()),
@@ -187,10 +189,12 @@ export const listAll = query({
     status: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    const { user, isAdmin } = await requireStaff(ctx);
     const status = args.status;
-    const rows =
-      status === "Active" || status === "Used" || status === "Refunded"
+    const known = status === "Active" || status === "Used" || status === "Refunded";
+    const rows = !isAdmin
+      ? (await ticketsOf(ctx, user._id)).filter((ticket) => !known || ticket.status === status)
+      : known
         ? await ctx.db
             .query("tickets")
             .withIndex("by_status", (q) => q.eq("status", status))

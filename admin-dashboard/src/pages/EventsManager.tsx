@@ -22,6 +22,7 @@ import { isOver, places, sold, worth, type EventRow } from "../lib/events";
 import { money } from "../lib/format";
 import { useWide } from "../lib/hooks";
 import { useEvents, useSections, useVenues } from "../lib/live";
+import { useMe } from "../lib/me";
 import { reason, useWhen } from "../lib/when";
 
 type When = "coming" | "past" | "all";
@@ -224,6 +225,7 @@ export default function EventsManager({ editing }: { editing?: boolean }) {
 function Title({ event: e, wide }: { event: EventRow; wide?: boolean }) {
   const { t, f } = useTranslation();
   const when = useWhen();
+  const me = useMe();
   return (
     <div className="flex min-w-0 items-center gap-3.5">
       <DateLeaf date={e.date} category={e.category} size={50} faded={isOver(e)} />
@@ -238,6 +240,7 @@ function Title({ event: e, wide }: { event: EventRow; wide?: boolean }) {
         <p className="mt-0.5 line-clamp-1 text-sm text-soft">
           {isOver(e) ? f.date(e.date) : `${when(e)}, ${f.time(e.date)}`} · {e.venue_id?.name ?? t.events.noVenue}
         </p>
+        {e.owner && e.owner._id !== me._id && <p className="line-clamp-1 text-sm text-soft">{t.events.by(e.owner.name)}</p>}
       </div>
     </div>
   );

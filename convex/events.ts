@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
-import { fail, iso, paginate, randomHex, requireAdmin, stamp } from "./lib";
+import { fail, getStaff, iso, paginate, randomHex, requireEventOwner, requireStaff, stamp, type Staff } from "./lib";
 import { OVER_MS, SOLD } from "./rules";
 import { eventCategory, eventStatus } from "./schema";
 
@@ -122,17 +122,40 @@ export const list = query({
   },
 });
 
+/** The events someone is responsible for, from a date on: their own, or all of them for an admin. */
+const eventsOf = (ctx: QueryCtx, { user, isAdmin }: Staff, from = 0) =>
+  isAdmin
+    ? ctx.db.query("events").withIndex("by_date", (q) => q.gt("date", from)).collect()
+    : ctx.db
+        .query("events")
+        .withIndex("by_admin", (q) => q.eq("admin_id", user._id).gt("date", from))
+        .collect();
+
+/** For the dashboard: what this person may change, by date, and whose it is. */
+export const managed = query({
+  args: {},
+  handler: async (ctx) => {
+    const events = await eventsOf(ctx, await requireStaff(ctx));
+    return {
+      events: await Promise.all(
+        events.map(async (event) => {
+          const owner = await ctx.db.get(event.admin_id);
+          return { ...(await shape(ctx, event)), owner: owner && { _id: owner._id, name: owner.name } };
+        }),
+      ),
+    };
+  },
+});
+
 /**
- * What a scanner can be set to: every event that is coming, and those of the last days. A festival
- * goes on after its first day, and people still arrive.
+ * What a scanner can be set to: the events of whoever holds it that are coming, and those of the last
+ * days. A festival goes on after its first day, and people still arrive.
  */
 export const door = query({
   args: {},
   handler: async (ctx) => {
-    const events = await ctx.db
-      .query("events")
-      .withIndex("by_date", (q) => q.gt("date", Date.now() - OVER_MS))
-      .collect();
+    const staff = await getStaff(ctx);
+    const events = staff ? await eventsOf(ctx, staff, Date.now() - OVER_MS) : [];
     return { events: await Promise.all(events.map((e) => shape(ctx, e))) };
   },
 });
@@ -159,7 +182,7 @@ export const add = mutation({
     ticket_categories: v.optional(v.array(ticketCategoryInput)),
   },
   handler: async (ctx, args) => {
-    const admin = await requireAdmin(ctx);
+    const { user } = await requireStaff(ctx);
     if (args.title.trim().length < 3) fail("Title must be at least 3 characters long");
     if (args.description.trim().length < 10)
       fail("Description must be at least 10 characters long");
@@ -171,7 +194,7 @@ export const add = mutation({
       date: parseDate(args.date),
       imageUrl: args.imageUrl ?? null,
       venue_id: args.venue_id,
-      admin_id: admin._id,
+      admin_id: user._id,
       status: args.status ?? "Upcoming",
       category: args.category ?? "Music",
       artist_lineup: args.artist_lineup ?? [],
@@ -195,9 +218,7 @@ export const update = mutation({
     ticket_categories: v.optional(v.array(ticketCategoryInput)),
   },
   handler: async (ctx, { id, date, ticket_categories, ...rest }) => {
-    await requireAdmin(ctx);
-    const event = await ctx.db.get(id);
-    if (!event) fail("Event not found");
+    const { event } = await requireEventOwner(ctx, id);
     if (rest.title !== undefined && rest.title.trim().length < 3)
       fail("Title must be at least 3 characters long");
     if (rest.description !== undefined && rest.description.trim().length < 10)
@@ -228,8 +249,7 @@ export const update = mutation({
 export const remove = mutation({
   args: { id: v.id("events") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
-    if (!(await ctx.db.get(id))) fail("Event not found");
+    await requireEventOwner(ctx, id);
     const ticket = await ctx.db
       .query("tickets")
       .withIndex("by_event_seat", (q) => q.eq("event_id", id))
