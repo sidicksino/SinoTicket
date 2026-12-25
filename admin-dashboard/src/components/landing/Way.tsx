@@ -11,7 +11,7 @@ import type { Journey, SlotName, Slots } from "../../three/journey";
 import { UprightTicket } from "../UprightTicket";
 import { buttonLook } from "../ui/Button";
 import { PosterTitle } from "../ui/Poster";
-import { GetApp } from "./GetApp";
+import { StoreBadge } from "./GetApp";
 
 const SEAT = 12;
 
@@ -82,14 +82,17 @@ export function Way({ text, header }: { text: LandingTexts; header: ReactNode })
         <div className="relative z-20">{header}</div>
         {/* The strip crosses the whole sheet, so its place lies under the words and not beside them. */}
         <div className="relative mx-auto flex w-full max-w-[1640px] flex-1 flex-col px-5 sm:px-8 min-[56.25rem]:justify-center min-[56.25rem]:pb-[27svh]">
-          <div className="pointer-events-none relative z-20 pt-8 min-[56.25rem]:w-[47%] min-[56.25rem]:pt-4">
+          <div className="pointer-events-none relative z-20 pt-8 min-[56.25rem]:w-[47%]">
             <PosterTitle as="h1" maxLines={3} maxHeight={wide ? (high ? 330 : 204) : 196}>
               {text.hero.title}
             </PosterTitle>
             <p className="mt-6 max-w-[500px] text-lg font-medium sm:text-xl">{text.hero.text}</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <GetApp text={text.hero} className="pointer-events-auto" />
-              <a href="#on" className={buttonLook("quiet", "lg", "pointer-events-auto")}>
+              <div className="pointer-events-auto grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5 max-sm:w-full sm:flex sm:gap-3">
+                <StoreBadge store="ios" text={text.app} />
+                <StoreBadge store="android" text={text.app} />
+              </div>
+              <a href="#on" className={buttonLook("quiet", "lg", "pointer-events-auto h-[56px]")}>
                 {text.hero.see}
                 <ArrowDown size={19} strokeWidth={2.4} aria-hidden />
               </a>

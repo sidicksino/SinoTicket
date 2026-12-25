@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { LanguageMenu } from "../components/LanguageMenu";
 import { Cinema } from "../components/landing/Cinema";
+import { GetApp } from "../components/landing/GetApp";
 import { OnNow } from "../components/landing/OnNow";
 import { Way } from "../components/landing/Way";
 import { YourPoster } from "../components/landing/YourPoster";
@@ -48,6 +49,7 @@ export default function Landing() {
                 <a href={ADMIN} className={buttonLook("plain", "md", "px-2 text-sm sm:px-4 sm:text-base")}>
                   {text.organisers}
                 </a>
+                {wide && <GetApp text={text.app} />}
                 <LanguageMenu />
               </nav>
             </header>
