@@ -256,7 +256,7 @@ await checkout({ reservation_id, payment_method: "Card" });
 
 #### Home (`/(tabs)/home.tsx`)
 - Live query `api.events.list`. Category and search filter the loaded events on the phone, so they answer at once and work offline
-- The next six events hang as posters in a deck, the others follow as a list. Your own next event is a ticket below the deck
+- The next three events by date hang as posters in a deck, the others follow as a list. Your own next event is a ticket below the deck
 - Search looks in the title, venue, line-up and description, and ignores accents
 
 #### Event (`/(root)/event/[id].tsx`)
@@ -509,6 +509,7 @@ erDiagram
 | `tickets.verify` | mutation | Admin | Scanner: check a QR code for one event and mark the ticket used |
 | `tickets.listAll` | query | Admin | All tickets |
 | `users.me` / `store` / `update` | query / mutation | User | Profile; `store` syncs the Clerk user after sign-in |
+| `users.deleteMe` | action | User | Delete one's own account, at Clerk and here (not for admins) |
 | `users.checkExists` | query | Public | Is this email registered? |
 | `users.list` | query | Admin | All users |
 | `notifications.list` / `unreadCount` | query | User | In-app notifications |
@@ -531,8 +532,10 @@ The admin role lives in Clerk (`publicMetadata.role = "Admin"`). On every sign-i
 
 **An account is never found by its e-mail address.** A row belongs to one Clerk account and is found by its id alone. The address is only kept when Clerk says it is confirmed; what an app sends about itself is for show. Otherwise anyone could type someone else's address and receive their tickets, or their admin role. Two things follow:
 
-- Someone who deletes their Clerk account and signs up again starts with an empty wallet, even with the same address.
+- Someone who deletes their account and signs up again starts with an empty wallet, even with the same address.
 - A production Clerk app gives everybody a new id. Start production with an empty Convex deployment instead of copying the development data.
+
+**Deleting an account** (Profile, "Delete my account") runs `users.deleteMe`: it deletes the Clerk account with `CLERK_SECRET_KEY`, then the person's messages, phones and held seats. Without tickets the row goes too; otherwise it stays as "Deleted account", so that sales and seats still add up. An account deleted in the Clerk dashboard instead leaves its row here.
 
 ### 5.5 Rules of the Sale
 

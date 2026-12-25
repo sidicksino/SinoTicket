@@ -10,16 +10,17 @@ import { forgetPhone } from "@/hooks/usePushNotifications";
 import { useTabArea } from "@/hooks/useTabArea";
 import { getCurrentLanguage, setAppLanguage } from "@/i18n";
 import type { AppLanguage } from "@/i18n/resources";
-import { explain, inTime } from "@/lib/clerkError";
-import { api, useApiMutation, useLiveQuery } from "@/lib/convex";
+import { explain, inTime, isOffline } from "@/lib/clerkError";
+import { api, useApiAction, useApiMutation, useLiveQuery } from "@/lib/convex";
 import { isAtHand } from "@/lib/events";
 import { GUTTER } from "@/theme/tokens";
 import { useClerk, useUser } from "@clerk/expo";
 import Constants from "expo-constants";
 import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, StyleSheet } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 /** The help and legal pages live on the website. Without its address there is nothing to open. */
@@ -33,7 +34,9 @@ export default function Profile() {
   const router = useRouter();
   const area = useTabArea();
   const { user } = useUser();
-  const { signOut } = useClerk();
+  const { signOut, setActive } = useClerk();
+  const deleteMe = useApiAction(api.users.deleteMe);
+  const [erasing, setErasing] = useState(false);
   const online = useOnline();
   const saveUser = useApiMutation(api.users.update);
   const me = useLiveQuery(api.users.me, {}, { authenticated: true }).data?.user;
@@ -49,7 +52,7 @@ export default function Profile() {
         { count: attended, label: t("profile.attended", { count: attended }) },
       ]
     : [];
-  const atTheDoor = [me?.role, user?.publicMetadata?.role].some((role) => String(role).toLowerCase() === "admin");
+  const isAdmin = [me?.role, user?.publicMetadata?.role].some((role) => String(role).toLowerCase() === "admin");
 
   const speak = async (language: AppLanguage) => {
     await setAppLanguage(language);
@@ -71,6 +74,26 @@ export default function Profile() {
       { text: t("profile.signOut"), style: "destructive", onPress: goodbye },
     ]);
 
+  const erase = async () => {
+    setErasing(true);
+    try {
+      if (!online) throw new Error("offline");
+      await inTime(deleteMe({}), 30000);
+    } catch (error) {
+      setErasing(false);
+      return Alert.alert(t("profile.erase"), isOffline(error) ? t("auth.error.offline") : t("profile.eraseFailed"));
+    }
+    // The account is gone. Clerk may not know this session any more; then the phone just forgets it.
+    await inTime(signOut()).catch(() => setActive({ session: null }));
+  };
+  const askErase = () => {
+    if (isAdmin) return Alert.alert(t("profile.erase"), t("profile.eraseAdmin"));
+    Alert.alert(t("profile.eraseTitle"), [upcoming ? t("profile.eraseTickets", { count: upcoming }) : "", t("profile.eraseText")].filter(Boolean).join("\n\n"), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("profile.erase"), style: "destructive", onPress: erase },
+    ]);
+  };
+
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => y.set(e.contentOffset.y));
   const cover = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (y.value - 6) / 30)) }));
@@ -89,11 +112,12 @@ export default function Profile() {
           email={user?.primaryEmailAddress?.emailAddress ?? me?.email}
           photo={user?.hasImage ? user.imageUrl : null}
           facts={facts}
+          role={t(isAdmin ? "profile.admin" : "profile.user")}
           width={area.width - GUTTER * 2}
           onPress={() => router.push("/personal-info")}
         />
 
-        {atTheDoor && <Button label={t("profile.scanner")} icon="scan" onPress={() => router.push("/scanner")} />}
+        {isAdmin && <Button label={t("profile.scanner")} icon="scan" onPress={() => router.push("/scanner")} />}
 
         <Rows title={t("profile.account")}>
           <Row label={t("profile.details")} onPress={() => router.push("/personal-info")} />
@@ -141,7 +165,10 @@ export default function Profile() {
           </Rows>
         ) : null}
 
-        <Button label={t("profile.signOut")} icon="signOut" kind="quiet" danger onPress={leave} />
+        <View style={styles.leave}>
+          <Button label={t("profile.signOut")} icon="signOut" kind="quiet" disabled={erasing} onPress={leave} />
+          <Button label={t("profile.erase")} kind="quiet" danger loading={erasing} onPress={askErase} />
+        </View>
         <Txt size="caption" tone="soft" align="center">
           {t("profile.version", { version: Constants.expoConfig?.version ?? "" })}
         </Txt>
@@ -154,5 +181,6 @@ export default function Profile() {
 
 const styles = StyleSheet.create({
   segments: { width: 212 },
+  leave: { gap: 12 },
   clock: { position: "absolute", top: 0, left: 0, right: 0 },
 });

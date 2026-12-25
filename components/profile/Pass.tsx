@@ -12,12 +12,13 @@ type Props = {
   email?: string | null;
   photo?: string | null;
   facts: Fact[];
+  role: string;
   width: number;
   onPress: () => void;
 };
 
 /** Your pass, the one you made when you signed up. It hangs from the top of the screen, swings a little when you tilt the phone, and opens your details. */
-export function Pass({ name, email, photo, facts, width, onPress }: Props) {
+export function Pass({ name, email, photo, facts, role, width, onPress }: Props) {
   const { t } = useTranslation();
   const tilt = useTilt();
   const swing = useAnimatedStyle(() => ({ transform: [{ rotate: `${tilt.x.value * -1.5}deg` }] }));
@@ -25,8 +26,8 @@ export function Pass({ name, email, photo, facts, width, onPress }: Props) {
 
   return (
     <Animated.View style={[{ width, transformOrigin: [width / 2, HOOK, 0] }, swing]}>
-      <Press onPress={onPress} give={0.985} accessibilityLabel={[name, email, ...said, t("profile.edit")].filter(Boolean).join(", ")}>
-        <PassCard name={name} email={email} photo={photo} facts={facts} width={width} />
+      <Press onPress={onPress} give={0.985} accessibilityLabel={[name, email, role, ...said, t("profile.edit")].filter(Boolean).join(", ")}>
+        <PassCard name={name} email={email} photo={photo} facts={facts} role={role} width={width} />
       </Press>
     </Animated.View>
   );

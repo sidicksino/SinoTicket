@@ -148,7 +148,13 @@ function Step({ look, words, slot, shape, extra, children }: StepProps) {
   const wide = useMedia("(min-width: 900px)");
   return (
     <Sheet look={look}>
-      <div className={cn("mx-auto grid w-full max-w-[1400px] items-center gap-x-16 px-5 py-14 sm:px-8 min-[56.25rem]:min-h-[108svh]", shape === "wide" ? "min-[56.25rem]:grid-cols-[5fr_8fr]" : "min-[56.25rem]:grid-cols-2")}>
+      <div
+        className={cn(
+          "mx-auto grid w-full max-w-[1400px] items-center gap-x-16 px-5 py-14 sm:px-8 min-[56.25rem]:min-h-[108svh]",
+          // The hall stands well clear of the strip of tickets above it.
+          shape === "wide" ? "pt-28 min-[56.25rem]:grid-cols-[5fr_8fr] min-[56.25rem]:pt-[24svh]" : "min-[56.25rem]:grid-cols-2",
+        )}
+      >
         <div className="relative z-10 order-2 min-[56.25rem]:order-1">
           <PosterTitle maxLines={2} maxHeight={wide ? 250 : 176} maxCap={116}>
             {words.title}

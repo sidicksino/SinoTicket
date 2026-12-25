@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import {
+  action,
   internalAction,
   internalMutation,
   internalQuery,
@@ -11,7 +12,9 @@ import {
   cleanEmail,
   fail,
   getCurrentUser,
+  goneId,
   isAdminRole,
+  isGone,
   paginate,
   requireAdmin,
   requireUser,
@@ -107,6 +110,30 @@ export const update = mutation({
   },
 });
 
+/**
+ * Deletes the account of whoever asks, for good: the sign-in at Clerk first, then everything here that says who
+ * they were. A sold ticket stays as a sale without a name, so the seat and the numbers of the event stay right.
+ */
+export const deleteMe = action({
+  args: {},
+  handler: async (ctx): Promise<null> => {
+    const user_id: string = await ctx.runQuery(internal.users.mayLeave, {});
+    const secret = process.env.CLERK_SECRET_KEY;
+    if (!secret) fail("Accounts can't be deleted without CLERK_SECRET_KEY");
+    const res = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(user_id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+    // 404: gone at Clerk already, so only our side is left to do.
+    if (!res.ok && res.status !== 404) {
+      console.error("Clerk could not delete an account:", res.status);
+      fail("The account could not be deleted");
+    }
+    await ctx.runMutation(internal.users.forget, { user_id });
+    return null;
+  },
+});
+
 /** Admin: paginated user list with name/email search. */
 export const list = query({
   args: {
@@ -116,7 +143,7 @@ export const list = query({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    let users = await ctx.db.query("users").order("desc").collect();
+    let users = (await ctx.db.query("users").order("desc").collect()).filter((u) => !isGone(u));
     const term = args.search?.trim().toLowerCase();
     if (term) {
       users = users.filter(
@@ -136,6 +163,68 @@ export const adminCheck = internalQuery({
   handler: async (ctx) => {
     const admin = await requireAdmin(ctx);
     return admin._id;
+  },
+});
+
+/** The Clerk id of whoever asks to leave. Who runs events can't: their halls and events would belong to nobody. */
+export const mayLeave = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) fail("Unauthorized");
+    const user = await getCurrentUser(ctx);
+    if (isAdminRole(roleOf(identity, user))) fail("An admin's account can't be deleted in the app");
+    if (user) {
+      const venue = await ctx.db
+        .query("venues")
+        .withIndex("by_admin", (q) => q.eq("admin_id", user._id))
+        .first();
+      const event = await ctx.db
+        .query("events")
+        .filter((q) => q.eq(q.field("admin_id"), user._id))
+        .first();
+      if (venue || event) fail("This account still owns events or venues");
+    }
+    return identity.subject;
+  },
+});
+
+/** Forgets a person whose Clerk account is gone. Seats they were holding are free again. */
+export const forget = internalMutation({
+  args: { user_id: v.string() },
+  handler: async (ctx, { user_id }) => {
+    const notes = await ctx.db
+      .query("notifications")
+      .withIndex("by_user_read", (q) => q.eq("user_id", user_id))
+      .collect();
+    for (const note of notes) await ctx.db.delete(note._id);
+
+    const user = await userBySubject(ctx, user_id);
+    if (!user) return;
+    const phones = await ctx.db
+      .query("push_tokens")
+      .withIndex("by_user", (q) => q.eq("user_id", user._id))
+      .collect();
+    for (const phone of phones) await ctx.db.delete(phone._id);
+    const holds = await ctx.db
+      .query("reservations")
+      .withIndex("by_user_status", (q) => q.eq("user_id", user._id))
+      .collect();
+    for (const hold of holds) await ctx.db.delete(hold._id);
+
+    const bought = await ctx.db
+      .query("tickets")
+      .withIndex("by_attendee", (q) => q.eq("attendee_id", user._id))
+      .first();
+    if (!bought) return await ctx.db.delete(user._id);
+    // Replaced as a whole: nothing that is added to a user later can be left behind.
+    await ctx.db.replace(user._id, {
+      user_id: goneId(user),
+      email: "",
+      name: "Deleted account",
+      is_verified: false,
+      push_tokens: [],
+    });
   },
 });
 

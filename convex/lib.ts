@@ -48,6 +48,11 @@ export async function userBySubject(ctx: QueryCtx | MutationCtx, subject: string
     .unique();
 }
 
+const GONE = "deleted_";
+/** Someone who deleted their account. Their row stays, without anything about them, while sold tickets point to it. */
+export const isGone = (user: Doc<"users">) => user.user_id.startsWith(GONE);
+export const goneId = (user: Doc<"users">) => `${GONE}${user._id}`;
+
 /** For the command line: the one account with this address. Only an address that Clerk has confirmed counts. */
 export async function userByEmail(ctx: QueryCtx | MutationCtx, address: string) {
   const found = (

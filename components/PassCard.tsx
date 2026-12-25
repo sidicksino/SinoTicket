@@ -5,6 +5,7 @@ import { PosterText, PosterTitle } from "@/components/ui/PosterTitle";
 import { Ink, usePortrait } from "@/components/ui/Print";
 import { Txt } from "@/components/ui/Txt";
 import { OnPaper } from "@/context/ThemeContext";
+import { INK, papers } from "@/theme/tokens";
 import { Canvas, Group, rect, rrect } from "@shopify/react-native-skia";
 import { StyleSheet, View } from "react-native";
 
@@ -15,6 +16,8 @@ type Props = {
   email?: string | null;
   photo?: string | null;
   facts?: Fact[];
+  /** What this person may do here: "Admin", "User". */
+  role?: string;
   /** What stands there in pale ink until there is a name and an address. */
   blank?: { name: string; email: string };
   /** Width of the card. The strap goes on above it, up to `PASS_STRAP` times this width. */
@@ -34,10 +37,10 @@ const DRAWN = 362;
  * The member's pass: a card of thick paper on a woven strap. Card, hook and strap are a 3D picture
  * (design/3d/objects.py), and what is printed on the card is written here.
  */
-export function PassCard({ name, email, photo, facts = [], blank, width, onReady }: Props) {
+export function PassCard({ name, email, photo, facts = [], role, blank, width, onReady }: Props) {
   const portrait = usePortrait(photo);
   const k = width / DRAWN;
-  const full = facts.length > 0;
+  const full = facts.length > 0 || !!role;
   const face = full ? { width: 94 * k, height: 114 * k } : { width: 104 * k, height: 126 * k };
   const corner = 11 * k;
   const pad = 21 * k;
@@ -94,6 +97,13 @@ export function PassCard({ name, email, photo, facts = [], blank, width, onReady
                   </Txt>
                 </View>
               ))}
+              {role && (
+                <View style={[styles.role, facts.length > 0 && styles.last, { borderRadius: 13 * k, height: 26 * k, paddingHorizontal: 11 * k }]}>
+                  <Txt weight="bold" color={papers.soleil} allowFontScaling={false} style={{ fontSize: 14 * k, lineHeight: 19 * k }}>
+                    {role}
+                  </Txt>
+                </View>
+              )}
             </View>
           )}
         </View>
@@ -108,6 +118,8 @@ const styles = StyleSheet.create({
   face: { borderCurve: "continuous" },
   faceless: { backgroundColor: "rgba(22,20,26,0.13)", alignItems: "center", justifyContent: "center" },
   pale: { opacity: 0.32 },
-  facts: { flexDirection: "row" },
+  facts: { flexDirection: "row", alignItems: "center" },
+  role: { backgroundColor: INK, justifyContent: "center" },
+  last: { marginLeft: "auto" },
   fact: { flexDirection: "row", alignItems: "center" },
 });

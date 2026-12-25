@@ -4,6 +4,7 @@ import { mutation, query } from "./_generated/server";
 import {
   fail,
   getCurrentUser,
+  isGone,
   iso,
   offer,
   paginate,
@@ -215,7 +216,7 @@ export const listAll = query({
                 venue_id: event.venue_id,
               }
             : null,
-          attendee_id: attendee
+          attendee_id: attendee && !isGone(attendee)
             ? {
                 _id: attendee._id,
                 name: attendee.name,

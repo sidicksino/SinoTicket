@@ -1,5 +1,5 @@
 import { query } from "./_generated/server";
-import { iso, requireAdmin } from "./lib";
+import { isGone, iso, requireAdmin } from "./lib";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -9,7 +9,7 @@ export const stats = query({
   handler: async (ctx) => {
     await requireAdmin(ctx);
 
-    const users = await ctx.db.query("users").collect();
+    const users = (await ctx.db.query("users").collect()).filter((user) => !isGone(user));
     const events = await ctx.db.query("events").order("desc").collect();
     const activeTickets = await ctx.db
       .query("tickets")

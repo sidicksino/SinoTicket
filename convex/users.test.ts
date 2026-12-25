@@ -130,3 +130,73 @@ test("the command line finds people by a confirmed address or by their id", asyn
   });
   await refused(setRole({ email: "amina@example.com" }), "Several accounts");
 });
+
+describe("deleting an account", () => {
+  const clerkDeletes = (status = 200) => {
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_test_of_the_tests");
+    const clerk = vi.fn(async (_address: string | URL | Request, _init?: RequestInit) => Response.json({}, { status }));
+    vi.stubGlobal("fetch", clerk);
+    return clerk;
+  };
+  const night = async () => {
+    const here = await town();
+    const section = await here.addSection("VIP");
+    const event = await here.addEvent("Concert", [{ name: "VIP", price: 5000, quantity: 12, section }]);
+    return { ...here, event, seats: await here.seatsOf(section) };
+  };
+
+  test("nothing about the person is left, and what was sold stays sold", async () => {
+    const { t, admin, amina, bob, event, seats, buy, hold, soldOf } = await night();
+    await amina.mutation(api.users.update, { phone_number: "+235 66 00 00 00", push_token: "ExponentPushToken[amina]" });
+    await buy(bob, event._id, seats[2]);
+    await buy(amina, event._id, seats[0]);
+    await hold(amina, event._id, seats[1]);
+    const before = (await rowOf(t, "amina"))!;
+    const clerk = clerkDeletes();
+    await amina.action(api.users.deleteMe, {});
+
+    expect(clerk).toHaveBeenCalledOnce();
+    expect(clerk.mock.calls[0][0]).toBe("https://api.clerk.com/v1/users/amina");
+    expect(clerk.mock.calls[0][1]?.method).toBe("DELETE");
+    const left = await t.run(async (ctx) => ({
+      row: await ctx.db.get(before._id),
+      phones: await ctx.db.query("push_tokens").collect(),
+      notes: await ctx.db.query("notifications").collect(),
+    }));
+    expect(left.row).toEqual({ _id: before._id, _creationTime: before._creationTime, user_id: `deleted_${before._id}`, email: "", name: "Deleted account", is_verified: false, push_tokens: [] });
+    expect(left.phones).toEqual([]);
+    expect(left.notes.map((note) => note.user_id)).toEqual(["bob"]);
+
+    expect(await soldOf(event._id)).toEqual([2]);
+    const { tickets } = await admin.query(api.tickets.listAll, {});
+    expect(tickets.map((ticket) => ticket.attendee_id?.name)).toEqual([undefined, "Bob"]);
+    expect((await admin.query(api.users.list, {})).users.map((user) => user.name).sort()).toEqual(["Admin", "Bob"]);
+    expect((await admin.query(api.dashboard.stats, {})).stats.totalUsers).toBe(2);
+    await refused(hold(bob, event._id, seats[0]), "");
+    await hold(bob, event._id, seats[1]);
+  });
+
+  test("who never bought anything leaves no row", async () => {
+    const { t, amina } = await town();
+    clerkDeletes(404);
+    await amina.action(api.users.deleteMe, {});
+    expect(await t.run((ctx) => ctx.db.query("users").collect())).toHaveLength(2);
+  });
+
+  test("nothing is lost when Clerk says no", async () => {
+    const { t, amina } = await town();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    clerkDeletes(500);
+    await refused(amina.action(api.users.deleteMe, {}), "could not be deleted");
+    expect(await rowOf(t, "amina")).toMatchObject({ name: "Amina" });
+  });
+
+  test("not for an admin, for who owns a venue, or for a stranger", async () => {
+    const { t, admin } = await town();
+    const clerk = clerkDeletes();
+    await refused(admin.action(api.users.deleteMe, {}), "admin's account");
+    await refused(t.withIdentity({ subject: "admin" }).action(api.users.deleteMe, {}), "still owns");
+    await refused(t.action(api.users.deleteMe, {}), "Unauthorized");
+    expect(clerk).not.toHaveBeenCalled();
+  });
+});

@@ -23,8 +23,8 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
-/** Posters in the deck. What comes later is listed under it. */
-const DECK = 6;
+/** Posters in the deck: the nearest events by date. What comes later is listed under it. */
+const DECK = 3;
 
 export default function Home() {
   const { t } = useTranslation();
